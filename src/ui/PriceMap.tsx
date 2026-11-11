@@ -13,9 +13,9 @@ interface Props {
   onSelectStation?: (s: Station) => void;
 }
 
-export function PriceMap({ theme, center, stations, cheapestIds, routes }: Props) {
+export function PriceMap({ theme, center, stations, cheapestIds, routes, onSelectStation }: Props) {
   return (
-    <Map style={StyleSheet.absoluteFill} mapStyle={theme.mapStyle} attributionPosition={{ top: 130, right: 8 }} logo={false}>
+    <Map style={StyleSheet.absoluteFill} mapStyle={theme.mapStyle} attributionPosition={{ bottom: 336, left: 8 }} logo={false}>
       <Camera initialViewState={{ center: [center.lon, center.lat], zoom: 12.2, padding: { top: 150, bottom: 320 } }} />
       <GeoJSONSource
         id="loc"
@@ -54,7 +54,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes }: Props
       {stations.map((s) => {
         const cheap = cheapestIds.has(s.id);
         return (
-          <Marker key={s.id} lngLat={[s.lon, s.lat]} anchor="bottom">
+          <Marker key={s.id} lngLat={[s.lon, s.lat]} anchor="bottom" onPress={() => onSelectStation?.(s)}>
             <View
               style={[
                 styles.pill,

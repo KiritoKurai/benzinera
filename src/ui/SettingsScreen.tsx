@@ -42,7 +42,8 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
         ))}
       </View>
 
-      <Text style={[styles.h2, { color: theme.text }]}>Radi de cerca</Text>
+      <Text style={[styles.h2, { color: theme.text }]}>Radi del mapa i la llista</Text>
+      <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 2 }}>La targeta "a prop teu" sempre mira 8 km; aquest radi és per veure més lluny al mapa.</Text>
       <View style={{ flexDirection: 'row', marginTop: 8 }}>
         {[10, 25, 50].map((r) => (
           <Chip
@@ -50,7 +51,7 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
             theme={theme}
             label={`${r} km`}
             on={settings.radiusKm === r}
-            onPress={() => useStore.setState((s) => ({ settings: { ...s.settings, radiusKm: r } }))}
+            onPress={() => useStore.getState().setRadius(r)}
           />
         ))}
       </View>
@@ -60,7 +61,7 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
         Preus: registre oficial del Ministeri d'Indústria (Geoportal de Gasolineres), actualitzat al llarg del dia.{'\n'}
         Mapa: © OpenStreetMap © OpenMapTiles · OpenFreeMap.{'\n'}
         Rutes: OSRM (demo) · Cerca d'adreces: Nominatim (OSM).{'\n\n'}
-        La teva ubicació i les teves rutes es guarden només al mòbil. Per mostrar preus, l'app baixa les dades d'una província sencera i filtra localment: el servidor de preus no rep mai la teva posició exacta.
+        La teva ubicació i les teves rutes es guarden només al mòbil. El que surt del mòbil en cada consulta:\n{"\n"}· Preus: es baixa la província sencera; el servidor del Ministeri no rep la teva posició, com a molt dedueix la província.\n{"\n"}· Mapa: el servidor de tiles veu la zona que estàs mirant (com qualsevol visor de mapes).\n{"\n"}· Cerca d'adreces: el text que escriguis va al geocodificador (Nominatim).\n{"\n"}· Rutes: l'origen i la destinació de la ruta van al servidor de rutes (OSRM) per calcular el traçat.
       </Text>
     </ScrollView>
   );

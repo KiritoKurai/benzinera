@@ -18,7 +18,7 @@ interface Props {
   onSelectStation?: (s: Station) => void;
 }
 
-export function PriceMap({ theme, center, stations, cheapestIds, routes }: Props) {
+export function PriceMap({ theme, center, stations, cheapestIds, routes, onSelectStation }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
@@ -34,7 +34,10 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes }: Props
       attributionControl: false,
     });
     styleRef.current = theme.mapStyle;
-    map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-right');
+    map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
+    const st=document.createElement('style');
+    st.textContent='.maplibregl-ctrl-attrib{font-size:9px !important;opacity:.75;margin-bottom:336px !important}';
+    document.head.appendChild(st);
     mapRef.current = map;
     map.on('load', () => renderAll(map));
     return () => { map.remove(); mapRef.current = null; };
@@ -51,7 +54,10 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes }: Props
   function renderAll(map: maplibregl.Map) {
     if (styleRef.current !== theme.mapStyle) {
       styleRef.current = theme.mapStyle;
-    map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-right');
+    map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
+    const st=document.createElement('style');
+    st.textContent='.maplibregl-ctrl-attrib{font-size:9px !important;opacity:.75;margin-bottom:336px !important}';
+    document.head.appendChild(st);
       map.setStyle(theme.mapStyle);
       map.once('style.load', () => renderAll(map));
       return;

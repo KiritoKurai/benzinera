@@ -16,6 +16,20 @@ export function localAverage(stations: Station[], center: LatLon, radiusKm = 8):
   return near.reduce((acc, s) => acc + s.price, 0) / near.length;
 }
 
+/**
+ * Declutxera marcadors: prioritza les barates i descarta estacions massa
+ * enganxades a una de ja visible (evita píndoles solapades al mapa).
+ */
+export function declutter(stations: StationWithDist[], minSepKm = 0.45, limit = 60): StationWithDist[] {
+  const sorted = [...stations].sort((a, b) => a.price - b.price || a.distKm - b.distKm);
+  const kept: StationWithDist[] = [];
+  for (const s of sorted) {
+    if (kept.every((k) => haversineKm(k, s) >= minSepKm)) kept.push(s);
+    if (kept.length >= limit) break;
+  }
+  return kept.sort((a, b) => a.distKm - b.distKm);
+}
+
 /** Les N més barates dins d'un radi. */
 export function cheapestNear(stations: Station[], center: LatLon, radiusKm = 25, limit = 20): StationWithDist[] {
   return withDistance(stations, center)

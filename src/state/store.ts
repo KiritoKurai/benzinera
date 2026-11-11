@@ -16,6 +16,7 @@ interface Settings {
   fuelId: string;
   radiusKm: number;
   corridorKm: number;
+  seenPrivacyNote?: boolean;
 }
 
 interface AppState {
@@ -31,6 +32,8 @@ interface AppState {
   hydrate: () => Promise<void>;
   setTheme: (t: 'A' | 'B') => void;
   setFuel: (fuelId: string) => void;
+  setRadius: (km: number) => void;
+  dismissPrivacyNote: () => void;
   setLocation: (loc: LatLon, label?: string) => void;
   addRoute: (r: SavedRoute) => void;
   removeRoute: (id: string) => void;
@@ -83,6 +86,14 @@ export const useStore = create<AppState>((set, get) => ({
 
   setTheme: (themeId) => {
     set({ settings: { ...get().settings, themeId } });
+    persist(get);
+  },
+  setRadius: (radiusKm) => {
+    set({ settings: { ...get().settings, radiusKm } });
+    persist(get);
+  },
+  dismissPrivacyNote: () => {
+    set({ settings: { ...get().settings, seenPrivacyNote: true } });
     persist(get);
   },
   setFuel: (fuelId) => {
