@@ -92,15 +92,7 @@ export function MapScreen({ theme }: { theme: Theme }) {
         </ScrollView>
       </View>
 
-      {!settings.seenPrivacyNote && (
-        <Pressable style={[styles.privacy, { backgroundColor: theme.card, borderColor: theme.cardBorder }]} onPress={() => useStore.getState().dismissPrivacyNote()}>
-          <Text style={{ color: theme.textSoft, fontSize: 11 }}>
-            La teva ubicació es guarda només al mòbil: per als preus es baixa la província sencera. Cerca d'adreces i càlcul de rutes sí fan consultes externes (Nominatim/OSRM). Detalls a Ajustos. <Text style={{ color: theme.accent, fontWeight: '700' }}>Entès</Text>
-          </Text>
-        </Pressable>
-      )}
-
-      <View style={[styles.sheet, { backgroundColor: theme.dark ? 'rgba(8,20,34,0.94)' : theme.card, borderColor: theme.cardBorder }]}>
+      <View style={[styles.sheet, { backgroundColor: theme.dark ? 'rgba(8,20,34,0.985)' : theme.card, borderColor: theme.cardBorder }]}>
         {selected ? (
           <>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -132,6 +124,17 @@ export function MapScreen({ theme }: { theme: Theme }) {
               <Text style={{ color: theme.textSoft, marginTop: 8 }}>
                 {loading ? 'Baixant preus oficials…' : error ?? 'No hi ha estacions amb preu per a aquest combustible en aquesta zona.'}
               </Text>
+            )}
+            {analysis && analysis.near.length > 1 && (
+              <View style={{ marginTop: 6 }}>
+                {analysis.near.slice(1, 3).map((s) => (
+                  <Pressable key={s.id} onPress={() => setSelected(s)}>
+                    <Text style={{ color: theme.textSoft, fontSize: 12, marginTop: 3 }}>
+                      {titleCase(s.rotulo)} · {s.price.toFixed(3).replace('.', ',')} € · {s.distKm.toFixed(1).replace('.', ',')} km
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
             )}
             {widerBetter && (
               <Text style={{ color: theme.textSoft, fontSize: 11.5, marginTop: 8 }}>

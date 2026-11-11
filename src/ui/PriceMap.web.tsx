@@ -35,8 +35,8 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, onSelec
     });
     styleRef.current = theme.mapStyle;
     map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
-    const st=document.createElement('style');
-    st.textContent='.maplibregl-ctrl-attrib{font-size:9px !important;opacity:.75;margin-bottom:336px !important}';
+    const st = document.createElement('style');
+    st.textContent = '.maplibregl-ctrl-attrib{font-size:9px !important;opacity:.75;margin-bottom:336px !important}';
     document.head.appendChild(st);
     mapRef.current = map;
     map.on('load', () => renderAll(map));
@@ -54,10 +54,6 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, onSelec
   function renderAll(map: maplibregl.Map) {
     if (styleRef.current !== theme.mapStyle) {
       styleRef.current = theme.mapStyle;
-    map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
-    const st=document.createElement('style');
-    st.textContent='.maplibregl-ctrl-attrib{font-size:9px !important;opacity:.75;margin-bottom:336px !important}';
-    document.head.appendChild(st);
       map.setStyle(theme.mapStyle);
       map.once('style.load', () => renderAll(map));
       return;
@@ -86,8 +82,9 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, onSelec
     for (const s of stations) {
       const cheap = cheapestIds.has(s.id);
       const el = document.createElement('div');
-      el.style.cssText = `white-space:nowrap;font-family:Outfit,system-ui;font-size:${cheap ? 14.5 : 12.5}px;font-weight:${cheap ? 800 : 700};color:${cheap ? theme.pillCheapText : theme.pillText};background:${cheap ? theme.pillCheapBg : theme.pillBg};border:1px solid ${cheap ? theme.pillCheapBg : theme.cardBorder};padding:${cheap ? '6px 12px' : '4px 9px'};border-radius:16px;box-shadow:0 2px 8px rgba(0,0,0,.3)`;
+      el.style.cssText = `white-space:nowrap;cursor:pointer;font-family:Outfit,system-ui;font-size:${cheap ? 14.5 : 12.5}px;font-weight:${cheap ? 800 : 700};color:${cheap ? theme.pillCheapText : theme.pillText};background:${cheap ? theme.pillCheapBg : theme.pillBg};border:1px solid ${cheap ? theme.pillCheapBg : theme.cardBorder};padding:${cheap ? '6px 12px' : '4px 9px'};border-radius:16px;box-shadow:0 2px 8px rgba(0,0,0,.3)`;
       el.textContent = s.price.toFixed(3).replace('.', ',');
+      el.addEventListener('click', () => onSelectStation?.(s));
       markersRef.current.push(new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([s.lon, s.lat]).addTo(map));
     }
     map.jumpTo({ center: [center.lon, center.lat], padding: { top: 150, bottom: 320, left: 10, right: 10 } });

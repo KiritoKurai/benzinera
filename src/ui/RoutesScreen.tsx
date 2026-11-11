@@ -59,7 +59,7 @@ export function RoutesScreen({ theme }: { theme: Theme }) {
     <ScrollView style={{ flex: 1, backgroundColor: theme.bg }} contentContainerStyle={{ padding: 16, paddingTop: 54 }}>
       <Text style={[styles.h1, { color: theme.text }]}>Les teves rutes</Text>
       <Text style={{ color: theme.textSoft, fontSize: 12, marginTop: 4 }}>
-        Afegeix els trajectes habituals i et direm quines gasolineres del camí són més barates que les del teu voltant. Les rutes es guarden només al mòbil.
+        Afegeix els trajectes habituals i et direm quines gasolineres del camí són més barates que les del teu voltant. Les rutes es guarden només al mòbil; per calcular el traçat, l'origen i la destinació s'envien una vegada al servidor públic de rutes (OSRM).
       </Text>
 
       {routes.map((r) => (
