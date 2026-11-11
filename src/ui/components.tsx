@@ -1,0 +1,55 @@
+import React from 'react';
+import { View, Text, Pressable, StyleSheet } from 'react-native';
+import type { Theme } from './theme';
+import type { StationWithDist } from '../data/analysis';
+
+export function Chip({ theme, label, on, onPress }: { theme: Theme; label: string; on: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[
+        styles.chip,
+        {
+          backgroundColor: on ? theme.chipOn : theme.chip,
+          borderColor: on ? theme.chipOn : theme.cardBorder,
+        },
+      ]}
+    >
+      <Text style={[styles.chipText, { color: on ? (theme.dark ? '#04222e' : '#fbe9d0') : theme.text }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function StationCard({ theme, s, saving }: { theme: Theme; s: StationWithDist; saving: number | null }) {
+  return (
+    <View style={[styles.card, { backgroundColor: theme.dark ? 'rgba(56,189,248,0.10)' : '#fdf1e3', borderColor: theme.cardBorder }]}>
+      <Text style={[styles.price, { color: theme.accent }]}>{s.price.toFixed(3).replace('.', ',')} €</Text>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>
+          {titleCase(s.rotulo)} · {titleCase(s.municipio)}
+        </Text>
+        <Text style={[styles.detail, { color: theme.textSoft }]} numberOfLines={2}>
+          {s.distKm.toFixed(1).replace('.', ',')} km · {s.horario || 'horari no disponible'}
+          {saving !== null && saving > 0.001 ? ` · estalvies ${saving.toFixed(2).replace('.', ',')} €/l vs. la mitjana del voltant` : ''}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+export function titleCase(s: string): string {
+  return s
+    .toLowerCase()
+    .split(' ')
+    .map((w) => (w.length > 2 || w === '' ? w.charAt(0).toUpperCase() + w.slice(1) : w))
+    .join(' ');
+}
+
+const styles = StyleSheet.create({
+  chip: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 16, borderWidth: 1, marginRight: 6 },
+  chipText: { fontSize: 12, fontWeight: '600' },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 14, padding: 12, borderWidth: 1, marginTop: 8 },
+  price: { fontSize: 21, fontWeight: '800' },
+  name: { fontSize: 13.5, fontWeight: '700' },
+  detail: { fontSize: 11, marginTop: 2 },
+});
