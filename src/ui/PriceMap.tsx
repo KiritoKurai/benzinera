@@ -48,7 +48,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
       [fitRequest.sw.lon, fitRequest.sw.lat, fitRequest.ne.lon, fitRequest.ne.lat],
       {
         padding: trip
-          ? { paddingTop: 190, paddingBottom: 230, paddingLeft: 36, paddingRight: 36 }
+          ? { paddingTop: 190, paddingBottom: 320, paddingLeft: 36, paddingRight: 36 }
           : sheetMode === 'collapsed'
             ? { paddingTop: 170, paddingBottom: 100, paddingLeft: 28, paddingRight: 28 }
             : { paddingTop: 170, paddingBottom: Math.round(h * 0.62), paddingLeft: 28, paddingRight: 28 },
@@ -118,6 +118,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
           >
             <Layer
               id={`${r.id}-line`}
+              beforeId="stationsDots"
               type="line"
               paint={{ 'line-color': theme.routeLine, 'line-width': 3.5, 'line-dasharray': [2, 2] }}
             />
@@ -129,7 +130,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
           id="trip"
           data={{ type: 'Feature', geometry: { type: 'LineString', coordinates: trip.geometry.map((q) => [q.lon, q.lat]) }, properties: {} }}
         >
-          <Layer id="trip-line" type="line" paint={{ 'line-color': theme.accent, 'line-width': 5, 'line-opacity': 0.9 }} layout={{ 'line-cap': 'round', 'line-join': 'round' }} />
+          <Layer id="trip-line" beforeId="stationsDots" type="line" paint={{ 'line-color': theme.accent, 'line-width': 5, 'line-opacity': 0.9 }} layout={{ 'line-cap': 'round', 'line-join': 'round' }} />
         </GeoJSONSource>
       ) : null}
       {trip && trip.geometry.length > 1 ? (
@@ -139,6 +140,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
         >
           <Layer
             id="tripEndDot"
+            beforeId="stationsDots"
             type="circle"
             paint={{ 'circle-radius': 9, 'circle-color': theme.accent, 'circle-stroke-width': 3, 'circle-stroke-color': '#ffffff' }}
           />
@@ -181,7 +183,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
               ['concat', ['get', 'name'], '\n', ['get', 'price']],
             ],
             'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10, 14, 12, 17, 13.5],
-            'text-offset': [0, 1.2],
+            'text-offset': [0, 1.5],
             'text-anchor': 'top',
             'text-max-width': 9,
             'text-line-height': 1.1,
