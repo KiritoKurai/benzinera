@@ -132,7 +132,7 @@ export default function App() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.bg, paddingTop: STATUS_INSET }}>
+    <View style={[{ flex: 1, backgroundColor: theme.bg, paddingTop: STATUS_INSET }, Platform.OS === 'web' && ({ userSelect: 'none' } as object)]}>
       <StatusBar style={theme.dark ? 'light' : 'dark'} />
       <View style={{ flex: 1 }}>
         <MapScreen

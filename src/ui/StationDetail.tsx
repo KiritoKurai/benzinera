@@ -25,7 +25,7 @@ function fmtDate(ts: number): string {
 }
 
 /** Fitxa completa d'una estació: preu, descomptes, estadístiques locals, favorits, navegació. */
-export function StationDetail({ theme, s, distKm, onClose, onShowMap }: { theme: Theme; s: PricedStation; distKm: number | null; onClose: () => void; onShowMap?: () => void }) {
+export function StationDetail({ theme, s, distKm, onClose, onShowMap, scrollEnabled = true }: { theme: Theme; s: PricedStation; distKm: number | null; onClose: () => void; onShowMap?: () => void; scrollEnabled?: boolean }) {
   const { favorites, settings, datasets, location } = useStore();
   const fav = favorites.includes(s.id);
   const open = openState(s.horario || '');
@@ -51,7 +51,7 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap }: { theme:
   }, [s.id, settings.fuelId]);
 
   return (
-    <ScrollView style={{ flexGrow: 0 }} showsVerticalScrollIndicator={false}>
+    <ScrollView style={{ flexGrow: 0 }} showsVerticalScrollIndicator={false} scrollEnabled={scrollEnabled} bounces={false} overScrollMode="never">
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Text style={[styles.title, { color: theme.text }]} numberOfLines={1}>
           {titleCase(s.rotulo)}
@@ -71,6 +71,7 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap }: { theme:
         {[s.address ? fmtAddress(s.address) : '', titleCase(s.municipio), distKm !== null ? `${distKm.toFixed(1).replace('.', ',')} km` : ''].filter(Boolean).join(' · ')}
       </Text>
 
+      <FadeInView delay={40} dy={10} duration={260}>
       <View style={[styles.priceRow, { backgroundColor: theme.accentSoft, borderColor: theme.accentLine }]}>
         <View>
           <Text style={{ color: theme.textSoft, fontSize: 10, fontWeight: '700', letterSpacing: 0.6 }}>PREU OFICIAL</Text>
@@ -96,6 +97,8 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap }: { theme:
           </View>
         )}
       </View>
+
+      </FadeInView>
 
       {s.applied.length > 0 && (
         <View style={{ marginTop: 6 }}>
@@ -124,6 +127,7 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap }: { theme:
 
       <Text style={{ color: theme.textSoft, fontSize: 11.5, marginTop: 8 }}>{open.label ? `${open.label} · ` : ''}{s.horario || 'Horari no disponible'}</Text>
 
+      <FadeInView delay={140} dy={10} duration={280}>
       <View style={[styles.statsBox, { backgroundColor: theme.surfaceAlt }]}>
         <Text style={{ color: theme.text, fontSize: 12, fontWeight: '700' }}>Evolució del preu</Text>
         {hist === 'loading' ? (
@@ -164,6 +168,9 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap }: { theme:
         )}
       </View>
 
+      </FadeInView>
+
+      <FadeInView delay={210} dy={10} duration={280}>
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <Pressable
           style={({ pressed }) => [styles.dirBtn, { flex: 1, borderColor: theme.accentLine, backgroundColor: theme.accentSoft, opacity: tripBusy ? 0.5 : pressed ? 0.7 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] }]}
@@ -222,7 +229,8 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap }: { theme:
           <Text style={{ color: theme.accentOn, fontWeight: '800', fontSize: 13.5 }}>Guia'm ↗</Text>
         </Pressable>
       </View>
-      {tripErr && <Text style={{ color: theme.warn, fontSize: 11, marginTop: 6 }}>{tripErr}</Text>}
+      </FadeInView>
+      {tripErr && <Text style={{ color: theme.warn, fontSize: 12, marginTop: 6 }}>{tripErr}</Text>}
     </ScrollView>
   );
 }

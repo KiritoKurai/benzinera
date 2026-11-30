@@ -82,6 +82,9 @@ export function BottomNav({ tab, onChange, theme }: { tab: NavTab; onChange: (t:
       style={[
         styles.bar,
         elevation(theme, 3),
+        // A Android l'elevació mana sobre el zIndex: ha de ser més alta que la capa de pestanyes (50)
+        // i que els fulls, si no la barra desapareix a la Llista.
+        { elevation: 80 },
         {
           backgroundColor: theme.dark ? 'rgba(15,23,38,0.97)' : 'rgba(255,255,255,0.97)',
           borderColor: theme.cardBorder,

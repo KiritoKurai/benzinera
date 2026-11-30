@@ -261,7 +261,8 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
           'icon-image': ['case', ['==', ['get', 'cheap'], 1], 'bzPumpCheap', 'bzPump'],
           'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.42, 13, 0.55, 16, 0.68],
           'icon-allow-overlap': true,
-          'icon-ignore-placement': false,
+          // la icona no bloqueja els textos: així el preu i el nom no desapareixen sota el surtidor
+            'icon-ignore-placement': true,
         },
       });
     }

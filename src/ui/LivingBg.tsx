@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
-import type { Theme } from './theme';
+import { alpha, type Theme } from './theme';
 
 /**
  * Fons viu: dues llums càlides que floten suaument darrere el contingut.
@@ -28,8 +28,9 @@ export function LivingBg({ theme }: { theme: Theme }) {
     };
   }, [a, b]);
 
-  const c1 = theme.dark ? 'rgba(255,138,92,0.16)' : 'rgba(226,99,60,0.14)'; // terracota
-  const c2 = theme.dark ? 'rgba(251,191,36,0.12)' : 'rgba(217,119,6,0.12)'; // ambre
+  // Tints de l'accent del tema (abans terracota fix, que en fosc quedava marró i brut)
+  const c1 = alpha(theme.accent, theme.dark ? 0.09 : 0.1);
+  const c2 = alpha(theme.dark ? '#60a5fa' : '#f59e0b', theme.dark ? 0.08 : 0.09);
 
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -67,6 +68,6 @@ export function LivingBg({ theme }: { theme: Theme }) {
 }
 
 const styles = StyleSheet.create({
-  blob: { position: 'absolute', width: 260, height: 260, borderRadius: 130, opacity: 0.9 },
-  blobSmall: { width: 200, height: 200, borderRadius: 100 },
+  blob: { position: 'absolute', width: 340, height: 340, borderRadius: 170 },
+  blobSmall: { width: 260, height: 260, borderRadius: 130 },
 });

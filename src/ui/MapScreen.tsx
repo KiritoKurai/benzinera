@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, Pressable, TextInput, ActivityIndicator, Linking, PanResponder, LayoutAnimation, Platform, UIManager, Vibration, Dimensions, Keyboard, Animated } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Pressable, TextInput, ActivityIndicator, Linking, PanResponder, LayoutAnimation, Platform, UIManager, Vibration, Keyboard, Animated, Easing } from 'react-native';
 import { useStore, stationsFor, currentFuel, datasetTimeFor, fetchedAtFor, activeDiscounts } from '../state/store';
 import { localAverage, stationsAlongRoute, withDistance } from '../data/analysis';
 import { applyDiscountsAll, applyDiscounts, type PricedStation } from '../data/discounts';
@@ -160,15 +160,17 @@ export function MapScreen({
   type SheetMode = 'collapsed' | 'peek' | 'full';
   const [sheetMode, setSheetMode] = useState<SheetMode>('peek');
   const [sheetH, setSheetH] = useState(470);
-  const [sheetTop, setSheetTop] = useState<number | null>(null);
-  const sheetRef = useRef<React.ComponentRef<typeof View>>(null);
-  const winH = Dimensions.get('window').height;
+  const sheetHRef = useRef(470);
+  const sheetModeRef = useRef<SheetMode>('peek');
+  sheetModeRef.current = sheetMode;
   // El full segueix el dit mentre l'arrossegues (amb resistència) i fa snap amb molla en deixar-lo.
   const dragY = useRef(new Animated.Value(0)).current;
   // Arrossega la barra: avall = més mapa, amunt = més informació (amb estats de snap)
   const sheetPan = useRef(
     PanResponder.create({
-      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+      // S'activa des de QUALSEVOL punt del full (no només la barreta) si el gest és vertical.
+      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > 8 && Math.abs(g.dy) > Math.abs(g.dx) * 1.2,
+      onPanResponderTerminationRequest: () => false,
       onPanResponderMove: (_, g) => {
         // cap avall lliure, cap amunt amb resistència (el full "s'estira")
         dragY.setValue(g.dy > 0 ? g.dy * 0.9 : -Math.min(34, Math.pow(-g.dy, 0.72)));
@@ -177,26 +179,35 @@ export function MapScreen({
         Animated.spring(dragY, { toValue: 0, useNativeDriver: true, speed: 18, bounciness: 6 }).start();
       },
       onPanResponderRelease: (_, g) => {
-        Animated.spring(dragY, { toValue: 0, useNativeDriver: true, speed: 16, bounciness: 5 }).start();
-        if (g.dy < -50) {
-          LayoutAnimation.configureNext(sheetSpring);
+        const up = g.dy < -45 || g.vy < -0.5;
+        const down = g.dy > 45 || g.vy > 0.5;
+        if (up) {
           hapticTap();
+          LayoutAnimation.configureNext(sheetSpring);
           setSheetMode((cur) => (cur === 'collapsed' ? 'peek' : 'full'));
-        } else if (g.dy > 50) {
-          LayoutAnimation.configureNext(sheetSpring);
+          Animated.spring(dragY, { toValue: 0, useNativeDriver: true, speed: 16, bounciness: 5 }).start();
+        } else if (down) {
           hapticTap();
-          setSheetMode((cur) => (cur === 'full' ? 'peek' : 'collapsed'));
+          const cur = sheetModeRef.current;
+          if (cur === 'full') {
+            LayoutAnimation.configureNext(sheetSpring);
+            setSheetMode('peek');
+            Animated.spring(dragY, { toValue: 0, useNativeDriver: true, speed: 16, bounciness: 5 }).start();
+          } else {
+            // continua el moviment cap avall fins a la mida replegada i després canvia l'estat:
+            // sense el salt de "tornar amunt i encongir-se"
+            const target = Math.max(0, sheetHRef.current - 130);
+            Animated.timing(dragY, { toValue: target, duration: 170, easing: Easing.out(Easing.quad), useNativeDriver: true }).start(() => {
+              setSheetMode('collapsed');
+              dragY.setValue(0);
+            });
+          }
+        } else {
+          Animated.spring(dragY, { toValue: 0, useNativeDriver: true, speed: 18, bounciness: 8 }).start();
         }
       },
     }),
   ).current;
-  // Tocar una benzinera amb el full replegat (o a pantalla completa) obre la fitxa: es desplega a l'alçada normal.
-  useEffect(() => {
-    if (selected && sheetMode === 'collapsed') {
-      LayoutAnimation.configureNext(sheetSpring);
-      setSheetMode('peek');
-    }
-  }, [selected, sheetMode]);
   const mapFit = useStore((s) => s.mapFit);
   const trip = useStore((s) => s.trip);
 
@@ -263,7 +274,11 @@ export function MapScreen({
   const openStation = (st: PricedStation | null) => {
     LayoutAnimation.configureNext(sheetSpring);
     setSelected(st);
-    if (st) setFocus({ lat: st.lat, lon: st.lon, tick: Date.now() });
+    // obrir una fitxa amb el full replegat el torna a desplegar (replegar-lo després NO la tanca)
+    if (st) {
+      setSheetMode((m) => (m === 'collapsed' ? 'peek' : m));
+      setFocus({ lat: st.lat, lon: st.lon, tick: Date.now() });
+    }
   };
 
   const pickPlace = (r: GeocodeResult) => {
@@ -398,7 +413,7 @@ export function MapScreen({
       />
       <Pressable
         accessibilityLabel="Centra el mapa a la meva posició"
-        style={[styles.recenter, elevation(theme, 2), { bottom: (trip ? NAV_CLEARANCE + 6 + 84 : (sheetTop !== null ? winH - sheetTop : sheetH) + 14), backgroundColor: theme.card, borderColor: theme.cardBorder, opacity: centering ? 0.5 : 1 }]}
+        style={[styles.recenter, elevation(theme, 2), { bottom: (trip ? NAV_CLEARANCE + 8 + 86 : sheetH + 14), backgroundColor: theme.card, borderColor: theme.cardBorder, opacity: centering ? 0.5 : 1 }]}
         disabled={centering}
         onPress={async () => {
           setCentering(true);
@@ -421,7 +436,7 @@ export function MapScreen({
         <Text style={{ fontSize: 17, color: theme.accent }}>◎</Text>
       </Pressable>
       {locateError && (
-        <View style={[styles.locateErr, { bottom: (trip ? NAV_CLEARANCE + 6 + 84 : (sheetTop !== null ? winH - sheetTop : sheetH) + 14) + 44, backgroundColor: theme.card, borderColor: theme.warn }]}>
+        <View style={[styles.locateErr, { bottom: (trip ? NAV_CLEARANCE + 8 + 86 : sheetH + 14) + 50, backgroundColor: theme.card, borderColor: theme.warn }]}>
           <Text style={{ fontSize: 12, color: theme.text }}>No he pogut obtenir la teva posició</Text>
         </View>
       )}
@@ -510,21 +525,20 @@ export function MapScreen({
         style={[
           styles.sheet,
           { transform: [{ translateY: dragY }] },
-          sheetMode === 'full' && { maxHeight: '76%' },
+          sheetMode === 'full' && { maxHeight: '86%' },
           sheetMode === 'collapsed' && { maxHeight: undefined },
           { backgroundColor: theme.sheet, borderColor: theme.cardBorder },
           elevation(theme, 3),
         ]}
-        ref={sheetRef}
+        {...sheetPan.panHandlers}
         onLayout={(e) => {
-          setSheetH(Math.round(e.nativeEvent.layout.height));
-          // El botó de recentrar s'ancora a la part superior REAL del full (pot créixer en async: fitxa amb gràfic)
-          (sheetRef.current as unknown as { measureInWindow?: (cb: (x: number, y: number) => void) => void })?.measureInWindow?.((_x, y) =>
-            setSheetTop(Math.round(y)),
-          );
+          // El full està ancorat a baix: la seva alçada diu on posar el botó de recentrar.
+          const h = Math.round(e.nativeEvent.layout.height);
+          sheetHRef.current = h;
+          setSheetH(h);
         }}
       >
-        <View {...sheetPan.panHandlers}>
+        <View>
           <Pressable
             onPress={() => {
               LayoutAnimation.configureNext(sheetSpring);
@@ -537,8 +551,15 @@ export function MapScreen({
             <View style={[styles.grab, { backgroundColor: theme.textFaint, opacity: 0.45, alignSelf: 'center' }]} />
             {sheetMode === 'collapsed' && (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 2 }}>
-                <Text style={{ color: theme.textSoft, fontSize: 12, fontWeight: '700', flex: 1 }} numberOfLines={1}>
-                  {analysis?.cheapest ? (
+                <Text style={{ color: theme.textSoft, fontSize: 13.5, fontWeight: '700', flex: 1 }} numberOfLines={1}>
+                  {selected ? (
+                    <>
+                      <Text style={{ color: theme.text, fontWeight: '800' }}>{titleCase(selected.rotulo)}</Text>
+                      {' · '}
+                      <Text style={{ color: theme.accent, fontWeight: '800' }}>{fmt(selected.effectivePrice)} €</Text>
+                      {` · ${haversineKm(location, selected).toFixed(1).replace('.', ',')} km`}
+                    </>
+                  ) : analysis?.cheapest ? (
                     <>
                       La més barata: <Text style={{ color: theme.accent, fontWeight: '800' }}>{fmt(analysis.cheapest.effectivePrice)} €</Text>
                       {` · ${titleCase(analysis.cheapest.rotulo)} · ${analysis.cheapest.distKm.toFixed(1).replace('.', ',')} km`}
@@ -549,7 +570,7 @@ export function MapScreen({
                     'Sense dades encara'
                   )}
                 </Text>
-                <Text style={{ color: theme.accent, fontSize: 11, fontWeight: '800' }}>Desplega ▲</Text>
+                <Text style={{ color: theme.accent, fontSize: 12, fontWeight: '800' }}>{selected ? 'Fitxa ▲' : 'Desplega ▲'}</Text>
               </View>
             )}
           </Pressable>
@@ -562,6 +583,8 @@ export function MapScreen({
               s={selected}
               distKm={haversineKm(location, selected)}
               onClose={() => openStation(null)}
+              // a mitja alçada el full s'arrossega des de qualsevol punt; per desplaçar el contingut, puja'l a dalt de tot
+              scrollEnabled={sheetMode === 'full'}
             />
           </FadeInView>
         ) : sheetMode === 'peek' ? (
@@ -775,11 +798,11 @@ const styles = StyleSheet.create({
   },
   searchInput: { flex: 1, fontSize: 13.5, paddingVertical: 7 },
   sheet: {
-    position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '72%', zIndex: 20, elevation: 20,
+    position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '64%', zIndex: 20, elevation: 20,
     borderTopLeftRadius: 28, borderTopRightRadius: 28, borderTopWidth: StyleSheet.hairlineWidth,
     padding: 16, paddingBottom: NAV_CLEARANCE + 10, paddingTop: 8,
   },
-  grab: { width: 40, height: 5, borderRadius: 3, alignSelf: 'center', marginTop: 2, marginBottom: 12 },
+  grab: { width: 44, height: 5, borderRadius: 3, alignSelf: 'center', marginTop: 4, marginBottom: 14 },
   hero: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 20, paddingHorizontal: 16, paddingVertical: 14, marginBottom: 8 },
   heroTag: { fontSize: 10.5, fontWeight: '800', letterSpacing: 0.8 },
   heroPrice: { fontSize: 32, fontWeight: '800', marginTop: 2, letterSpacing: -0.8 },
