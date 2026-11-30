@@ -3,7 +3,7 @@ import { Dimensions, StyleSheet, Text, View } from 'react-native';
 import { Map as MLMap, Camera, GeoJSONSource, Images, Layer, type CameraRef } from '@maplibre/maplibre-react-native';
 import type { LatLon, Station } from '../data/types';
 import type { Theme } from './theme';
-import { FUEL_ICON_URI, FUEL_CHEAP_ICON_URI } from './fuelIcons';
+import { FUEL_ICON_DARK_URI, FUEL_CHEAP_ICON_DARK_URI, FUEL_ICON_LIGHT_URI, FUEL_CHEAP_ICON_LIGHT_URI } from './fuelIcons';
 import { titleCase } from './components';
 
 const shortName = (n: string) => {
@@ -96,14 +96,17 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
 
   return (
     <View style={StyleSheet.absoluteFill}>
+      {/* key per tema: en canviar clar/fosc el mapa es torna a crear sencer amb els colors nous
+          (abans les capes es quedaven amb els colors del tema anterior i en mode clar no es veien) */}
       <MLMap
+        key={theme.id}
         style={StyleSheet.absoluteFill}
       mapStyle={styleFailed ? (fallbackStyle as never) : theme.mapStyle}
       onDidFailLoadingMap={() => setStyleFailed(true)}
       attributionPosition={{ top: 150, right: 8 }}
       logo={false}
     >
-      <Images images={{ bzPump: FUEL_ICON_URI, bzPumpCheap: FUEL_CHEAP_ICON_URI }} />
+      <Images images={theme.dark ? { bzPump: FUEL_ICON_DARK_URI, bzPumpCheap: FUEL_CHEAP_ICON_DARK_URI } : { bzPump: FUEL_ICON_LIGHT_URI, bzPumpCheap: FUEL_CHEAP_ICON_LIGHT_URI }} />
       <Camera ref={camRef} initialViewState={{ center: [center.lon, center.lat], zoom: 12.4, padding: { top: 150, bottom: 320 } }} />
       <GeoJSONSource
         id="loc"
@@ -114,7 +117,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
           type="circle"
           paint={{
             'circle-radius': 7,
-            'circle-color': theme.dark ? '#38bdf8' : '#e2633c',
+            'circle-color': theme.dark ? '#60a5fa' : '#2563eb',
             'circle-stroke-width': 3,
             'circle-stroke-color': '#ffffff',
           }}
@@ -240,7 +243,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
             'text-optional': true,
           }}
           paint={{
-            'text-color': ['case', ['==', ['get', 'cheap'], 1], theme.dark ? '#5eead4' : '#0b6b4f', theme.text],
+            'text-color': ['case', ['==', ['get', 'cheap'], 1], theme.dark ? '#4ade80' : '#15803d', theme.text],
             'text-halo-color': theme.dark ? '#08121e' : '#ffffff',
             'text-halo-width': 2,
           }}
@@ -288,9 +291,9 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
             // zoom ha d'anar a l'interpolate de primer nivell; la mida de la seleccionada va a cada parada
             'icon-size': [
               'interpolate', ['linear'], ['zoom'],
-              10, ['case', ['==', ['get', 'sel'], 1], 0.56, 0.42],
-              13, ['case', ['==', ['get', 'sel'], 1], 0.72, 0.55],
-              16, ['case', ['==', ['get', 'sel'], 1], 0.88, 0.68],
+              10, ['case', ['==', ['get', 'sel'], 1], 0.5, 0.36],
+              13, ['case', ['==', ['get', 'sel'], 1], 0.66, 0.5],
+              16, ['case', ['==', ['get', 'sel'], 1], 0.8, 0.62],
             ],
             'icon-allow-overlap': true,
             // la icona no bloqueja els textos: així el preu i el nom no desapareixen sota el surtidor
