@@ -39,7 +39,8 @@
           "locationWhenInUsePermission": "PumpDown necessita la teva ubicació per mostrar les gasolineres properes amb els preus actuals."
         }
       ],
-      "./withAbi.js"
+      "./withAbi.js",
+      "expo-background-task"
     ],
     "extra": {
       "eas": {
