@@ -4,6 +4,12 @@ import { Map as MLMap, Camera, GeoJSONSource, Images, Layer } from '@maplibre/ma
 import type { LatLon, Station } from '../data/types';
 import type { Theme } from './theme';
 import { FUEL_ICON_URI, FUEL_CHEAP_ICON_URI } from './fuelIcons';
+import { titleCase } from './components';
+
+const shortName = (n: string) => {
+  const t = titleCase(n).trim();
+  return t.length > 16 ? `${t.slice(0, 15).trimEnd()}…` : t;
+};
 
 export interface MapFitRequest { ne: LatLon; sw: LatLon; tick: number }
 
@@ -42,7 +48,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
       [fitRequest.sw.lon, fitRequest.sw.lat, fitRequest.ne.lon, fitRequest.ne.lat],
       {
         padding: trip
-          ? { paddingTop: 170, paddingBottom: 170, paddingLeft: 24, paddingRight: 24 }
+          ? { paddingTop: 190, paddingBottom: 230, paddingLeft: 36, paddingRight: 36 }
           : sheetMode === 'collapsed'
             ? { paddingTop: 170, paddingBottom: 100, paddingLeft: 28, paddingRight: 28 }
             : { paddingTop: 170, paddingBottom: Math.round(h * 0.62), paddingLeft: 28, paddingRight: 28 },
@@ -58,7 +64,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
         type: 'Feature' as const,
         id: s.id,
         geometry: { type: 'Point' as const, coordinates: [s.lon, s.lat] },
-        properties: { sid: s.id, price: s.price.toFixed(3).replace('.', ','), cheap: cheapestIds.has(s.id) ? 1 : 0 },
+        properties: { sid: s.id, name: shortName(s.rotulo || ''), price: s.price.toFixed(3).replace('.', ','), sort: Math.round(s.price * 1000), cheap: cheapestIds.has(s.id) ? 1 : 0 },
       })),
     }),
     [stations, cheapestIds],
@@ -123,7 +129,19 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
           id="trip"
           data={{ type: 'Feature', geometry: { type: 'LineString', coordinates: trip.geometry.map((q) => [q.lon, q.lat]) }, properties: {} }}
         >
-          <Layer id="trip-line" type="line" paint={{ 'line-color': theme.accent, 'line-width': 5, 'line-opacity': 0.9 }} />
+          <Layer id="trip-line" type="line" paint={{ 'line-color': theme.accent, 'line-width': 5, 'line-opacity': 0.9 }} layout={{ 'line-cap': 'round', 'line-join': 'round' }} />
+        </GeoJSONSource>
+      ) : null}
+      {trip && trip.geometry.length > 1 ? (
+        <GeoJSONSource
+          id="tripEnd"
+          data={{ type: 'Feature', geometry: { type: 'Point', coordinates: [trip.geometry[trip.geometry.length - 1].lon, trip.geometry[trip.geometry.length - 1].lat] }, properties: {} }}
+        >
+          <Layer
+            id="tripEndDot"
+            type="circle"
+            paint={{ 'circle-radius': 9, 'circle-color': theme.accent, 'circle-stroke-width': 3, 'circle-stroke-color': '#ffffff' }}
+          />
         </GeoJSONSource>
       ) : null}
       <GeoJSONSource
@@ -148,23 +166,33 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
             'icon-ignore-placement': true,
           }}
         />
-        {/* Preu sota la icona; el motor amaga els texts que xoquen, mai la icona. */}
+        {/* Preu (i nom a partir de zoom 13) sota la icona. Les més barates guanyen les col·lisions (sort-key); el motor amaga el text que xoca, mai la icona. */}
         <Layer
           id="stationsPrices"
           type="symbol"
+          minzoom={11}
           layout={{
-            'text-font': ['Noto Sans Regular'],
-            'text-field': ['get', 'price'],
-            'text-size': ['interpolate', ['linear'], ['zoom'], 11, 9.5, 14, 12],
-            'text-offset': [0, 1.15],
+            'text-font': ['Noto Sans Bold'],
+            'text-field': [
+              'step',
+              ['zoom'],
+              ['get', 'price'],
+              13,
+              ['concat', ['get', 'name'], '\n', ['get', 'price']],
+            ],
+            'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10, 14, 12, 17, 13.5],
+            'text-offset': [0, 1.2],
             'text-anchor': 'top',
+            'text-max-width': 9,
+            'text-line-height': 1.1,
+            'symbol-sort-key': ['get', 'sort'],
             'text-allow-overlap': false,
             'text-optional': true,
           }}
           paint={{
             'text-color': ['case', ['==', ['get', 'cheap'], 1], theme.pillCheapText, theme.text],
-            'text-halo-color': theme.card,
-            'text-halo-width': 1.6,
+            'text-halo-color': theme.dark ? '#08121e' : '#ffffff',
+            'text-halo-width': 2,
           }}
         />
       </GeoJSONSource>

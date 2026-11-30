@@ -1,3 +1,6 @@
+import darkStyle from './darkMapStyle.json';
+// Estil fosc propi (derivat d'OpenFreeMap dark amb més contrast: carrers, aigua, parcs i edificis distingibles).
+export const DARK_MAP_STYLE = JSON.stringify(darkStyle);
 export interface Theme {
   id: 'A' | 'B';
   name: string;
@@ -40,7 +43,7 @@ export const THEMES: Record<'A' | 'B', Theme> = {
     pillCheapBg: '#5eead4',
     pillCheapText: '#062b2b',
     routeLine: '#38bdf8',
-    mapStyle: 'https://tiles.openfreemap.org/styles/dark',
+    mapStyle: DARK_MAP_STYLE,
     fontHead: 'System',
     dark: true,
   },

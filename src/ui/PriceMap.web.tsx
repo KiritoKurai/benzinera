@@ -1,3 +1,4 @@
+import { titleCase } from './components';
 import React, { useEffect, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
 import type { LatLon, Station } from '../data/types';
@@ -49,7 +50,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
     if (!ref.current || mapRef.current) return;
     const map = new maplibregl.Map({
       container: ref.current,
-      style: theme.mapStyle,
+      style: (theme.mapStyle.startsWith('{') ? JSON.parse(theme.mapStyle) : theme.mapStyle) as never,
       center: [center.lon, center.lat],
       zoom: 12.4,
       attributionControl: false,
@@ -113,7 +114,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
     if (styleRef.current !== theme.mapStyle) {
       styleRef.current = theme.mapStyle;
       (map as any).__stationsBound = false;
-      map.setStyle(theme.mapStyle);
+      map.setStyle((theme.mapStyle.startsWith('{') ? JSON.parse(theme.mapStyle) : theme.mapStyle) as never);
       map.once('styledata', () => renderAll(map));
       return;
     }
@@ -149,6 +150,8 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
       map.addLayer({ id: r.id, type: 'line', source: r.id, paint: { 'line-color': theme.routeLine, 'line-width': 3.5, 'line-dasharray': [2, 2] } });
     }
     // Trajecte actiu
+    if (map.getLayer('tripEndDot')) map.removeLayer('tripEndDot');
+    if (map.getSource('tripEnd')) map.removeSource('tripEnd');
     if (map.getLayer('trip-line')) map.removeLayer('trip-line');
     if (map.getSource('trip')) map.removeSource('trip');
     if (trip && trip.geometry.length > 1) {
@@ -156,7 +159,10 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
         type: 'geojson',
         data: { type: 'Feature', geometry: { type: 'LineString', coordinates: trip.geometry.map((q) => [q.lon, q.lat]) }, properties: {} },
       });
-      map.addLayer({ id: 'trip-line', type: 'line', source: 'trip', paint: { 'line-color': theme.accent, 'line-width': 5, 'line-opacity': 0.9 } });
+      map.addLayer({ id: 'trip-line', type: 'line', source: 'trip', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': theme.accent, 'line-width': 5, 'line-opacity': 0.9 } });
+      const e = trip.geometry[trip.geometry.length - 1];
+      map.addSource('tripEnd', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'Point', coordinates: [e.lon, e.lat] }, properties: {} } });
+      map.addLayer({ id: 'tripEndDot', type: 'circle', source: 'tripEnd', paint: { 'circle-radius': 7, 'circle-color': '#ffffff', 'circle-stroke-color': theme.accent, 'circle-stroke-width': 4 } });
     }
     // Estacions: una sola font GeoJSON; cada estació = 1 punt a la seva coordenada
     const fc = {
@@ -165,7 +171,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
         type: 'Feature' as const,
         id: s.id,
         geometry: { type: 'Point' as const, coordinates: [s.lon, s.lat] },
-        properties: { sid: s.id, price: s.price.toFixed(3).replace('.', ','), cheap: cheapestIds.has(s.id) ? 1 : 0 },
+        properties: { sid: s.id, name: ((n) => (n.length > 16 ? n.slice(0, 15) + '…' : n))(titleCase(s.rotulo || '')), sort: Math.round(s.price * 1000), price: s.price.toFixed(3).replace('.', ','), cheap: cheapestIds.has(s.id) ? 1 : 0 },
       })),
     };
     // La font es crea buida una sola vegada; setData NOMÉS si les dades han canviat
@@ -196,9 +202,11 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
         type: 'symbol',
         source: 'stations',
         layout: {
-          'text-font': ['Noto Sans Regular'],
-          'text-field': ['get', 'price'],
-          'text-size': ['interpolate', ['linear'], ['zoom'], 11, 9.5, 14, 12],
+          'text-font': ['Noto Sans Bold'],
+          'text-field': ['step', ['zoom'], ['get', 'price'], 13, ['concat', ['get', 'name'], '\n', ['get', 'price']]],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10, 14, 12, 17, 13.5],
+          'symbol-sort-key': ['get', 'sort'],
+          'text-max-width': 9,
           'text-offset': [0, 1.15],
           'text-anchor': 'top',
           'text-allow-overlap': false,
@@ -206,8 +214,8 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
         },
         paint: {
           'text-color': ['case', ['==', ['get', 'cheap'], 1], theme.pillCheapText, theme.text],
-          'text-halo-color': theme.card,
-          'text-halo-width': 1.6,
+          'text-halo-color': theme.dark ? '#08121e' : '#ffffff',
+          'text-halo-width': 2,
         },
       });
     }
@@ -224,7 +232,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
     }
     // Colors del tema si canvien (tema clar/fosc): repinta
     map.setPaintProperty('stationsPrices', 'text-color', ['case', ['==', ['get', 'cheap'], 1], theme.pillCheapText, theme.text]);
-    map.setPaintProperty('stationsPrices', 'text-halo-color', theme.card);
+    map.setPaintProperty('stationsPrices', 'text-halo-color', theme.dark ? '#08121e' : '#ffffff');
 
     // Ajust de límits (trajecte): prioritari sobre el recentrat simple.
     const ft = fitRequest?.tick ?? -1;

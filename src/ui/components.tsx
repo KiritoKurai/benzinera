@@ -38,11 +38,22 @@ export function StationCard({ theme, s, saving }: { theme: Theme; s: StationWith
   );
 }
 
+const SMALL_WORDS = new Set(['de', 'del', 'la', 'el', 'les', 'los', 'las', 'els', 'i', 'y', 'en', 'a', 'al', 'dels']);
+const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
+
+/** Majúscula inicial per paraula; articles i preposicions (de, del, la...) en minúscula, excepte la primera. */
 export function titleCase(s: string): string {
   return s
     .toLowerCase()
     .split(' ')
-    .map((w) => (w.length > 2 || w === '' ? w.charAt(0).toUpperCase() + w.slice(1) : w))
+    .map((w, i) => {
+      if (w === '') return w;
+      if (i > 0 && SMALL_WORDS.has(w)) return w;
+      // d'Aro, l'Hospitalet: article apostrofat en minúscula i el nom en majúscula
+      const m = w.match(/^([dl]')(.+)$/);
+      if (m) return i === 0 ? cap(m[1]) + cap(m[2]) : m[1] + cap(m[2]);
+      return cap(w);
+    })
     .join(' ');
 }
 

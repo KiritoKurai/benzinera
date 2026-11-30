@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, TextInput, ActivityIndicator, Linking, PanResponder, LayoutAnimation, Platform, UIManager , Vibration, Dimensions } from 'react-native';
 import { useStore, stationsFor, currentFuel, datasetTimeFor, activeDiscounts } from '../state/store';
 import { localAverage, stationsAlongRoute, withDistance } from '../data/analysis';
@@ -168,6 +168,13 @@ export function MapScreen({ theme, onShowList }: { theme: Theme; onShowList?: ()
       },
     }),
   ).current;
+  // Tocar una benzinera amb el full replegat (o a pantalla completa) obre la fitxa: es desplega a l'alçada normal.
+  useEffect(() => {
+    if (selected && sheetMode === 'collapsed') {
+      LayoutAnimation.configureNext(sheetSpring);
+      setSheetMode('peek');
+    }
+  }, [selected, sheetMode]);
   const mapFit = useStore((s) => s.mapFit);
   const trip = useStore((s) => s.trip);
 
@@ -251,14 +258,17 @@ export function MapScreen({ theme, onShowList }: { theme: Theme; onShowList?: ()
       <PriceMap
         theme={theme}
         center={location}
-        stations={trip ? [] : (analysis?.mapStations ?? [])}
+        stations={analysis?.mapStations ?? []}
         cheapestIds={analysis?.cheapIds ?? new Set()}
         routes={trip ? [] : routes}
         trip={trip}
         sheetMode={sheetMode}
         followTick={followTick}
         fitRequest={mapFit}
-        onSelectStation={(s) => setSelected(applyDiscounts(s, active))}
+        onSelectStation={(s) => {
+          if (trip) useStore.getState().setTrip(null);
+          setSelected(applyDiscounts(s, active));
+        }}
       />
       <Pressable
         accessibilityLabel="Centra el mapa a la meva posició"
@@ -420,7 +430,7 @@ export function MapScreen({ theme, onShowList }: { theme: Theme; onShowList?: ()
                   <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 2 }} numberOfLines={3}>
                     {`${analysis.cheapest.distKm.toFixed(1).replace('.', ',')} km`}
                     {savingPerFill !== null && savingPerFill >= 2.5
-                      ? ` · omplint ${settings.fillLitres} l, fins a ${savingPerFill.toFixed(2).replace('.', ',')} € menys que a la mitjana dels 8 km (només preu, sense desplaçament)`
+                      ? ` · fins a ${savingPerFill.toFixed(2).replace('.', ',')} € menys per ${settings.fillLitres} L (vs. mitjana 8 km, només preu)`
                       : ''}
                   </Text>
                 </View>
