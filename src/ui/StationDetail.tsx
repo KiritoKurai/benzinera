@@ -6,7 +6,7 @@ import { useStore } from '../state/store';
 import { routeTrip } from '../data/routing';
 import { getDevicePosition } from './useLocation';
 import { statsFor, type StationStats } from '../data/history';
-import { titleCase, fmtAddress } from './components';
+import { titleCase, fmtAddress, elevation, AnimatedNumber } from './components';
 import { FadeInView, Pop, PressScale } from './motion';
 import { localAverage } from '../data/analysis';
 import { fetchOfficialHistory, type OfficialPoint } from '../data/ministerio';
@@ -62,16 +62,16 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap }: { theme:
               <Text style={{ fontSize: 19, color: fav ? theme.accent : theme.textSoft }}>{fav ? '★' : '☆'}</Text>
             </Pop>
           </PressScale>
-          <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Tanca la fitxa" style={({ pressed }) => [styles.closeBtn, { borderColor: theme.cardBorder, opacity: pressed ? 0.6 : 1 }]}>
+          <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Tanca la fitxa" style={({ pressed }) => [styles.closeBtn, { backgroundColor: theme.surfaceAlt, opacity: pressed ? 0.6 : 1 }]}>
             <Text style={{ color: theme.textSoft, fontWeight: '800', fontSize: 13 }}>✕</Text>
           </Pressable>
         </View>
       </View>
-      <Text style={{ color: theme.textSoft, fontSize: 11.5, marginTop: 2 }} numberOfLines={1}>
+      <Text style={{ color: theme.textSoft, fontSize: 12.5, marginTop: 3 }} numberOfLines={1}>
         {[s.address ? fmtAddress(s.address) : '', titleCase(s.municipio), distKm !== null ? `${distKm.toFixed(1).replace('.', ',')} km` : ''].filter(Boolean).join(' · ')}
       </Text>
 
-      <View style={[styles.priceRow, { borderColor: theme.cardBorder, backgroundColor: theme.dark ? 'rgba(56,189,248,0.08)' : '#fdf1e3' }]}>
+      <View style={[styles.priceRow, { backgroundColor: theme.accentSoft, borderColor: theme.accentLine }]}>
         <View>
           <Text style={{ color: theme.textSoft, fontSize: 10, fontWeight: '700', letterSpacing: 0.6 }}>PREU OFICIAL</Text>
           <Text style={[styles.bigPrice, { color: s.instantCts > 0 ? theme.textSoft : theme.accent, textDecorationLine: s.instantCts > 0 ? 'line-through' : 'none' }]}>
@@ -86,13 +86,13 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap }: { theme:
         {s.instantCts > 0 && (
           <View>
             <Text style={{ color: theme.textSoft, fontSize: 10, fontWeight: '700', letterSpacing: 0.6 }}>PAGUES ARA</Text>
-            <Text style={[styles.bigPrice, { color: theme.accent }]}>{fmt(s.effectivePrice)} €</Text>
+            <AnimatedNumber value={s.effectivePrice} format={(n) => `${fmt(n)} €`} style={[styles.bigPrice, { color: theme.accent }]} />
           </View>
         )}
         {s.saldoCts > 0 && (
           <View>
             <Text style={{ color: theme.textSoft, fontSize: 10, fontWeight: '700', letterSpacing: 0.6 }}>ACUMULES</Text>
-            <Text style={[styles.bigPrice, { color: theme.dark ? '#7dd3fc' : '#b3641f' }]}>+{s.saldoCts} c/l</Text>
+            <Text style={[styles.bigPrice, { color: theme.gold }]}>+{s.saldoCts} c/l</Text>
           </View>
         )}
       </View>
@@ -114,7 +114,7 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap }: { theme:
 
       {fillSaving !== null && fillSaving > 0.05 && (
         <FadeInView delay={80}>
-          <View style={{ marginTop: 8, borderRadius: 12, paddingHorizontal: 11, paddingVertical: 8, backgroundColor: theme.dark ? 'rgba(251,191,36,0.10)' : '#fdf0dc', borderWidth: 1, borderColor: theme.dark ? 'rgba(251,191,36,0.3)' : '#ecc27f' }}>
+          <View style={{ marginTop: 8, borderRadius: 12, paddingHorizontal: 11, paddingVertical: 8, backgroundColor: theme.goldSoft, borderWidth: 0 }}>
             <Text style={{ color: theme.text, fontSize: 12, fontWeight: '700' }}>
               Estalvi estimat: ~{fillSaving.toFixed(2).replace('.', ',')} € per ompliment de {fillLitres} L vs. mitjana dels 8 km (només preu, sense desplaçament)
             </Text>
@@ -124,7 +124,7 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap }: { theme:
 
       <Text style={{ color: theme.textSoft, fontSize: 11.5, marginTop: 8 }}>{open.label ? `${open.label} · ` : ''}{s.horario || 'Horari no disponible'}</Text>
 
-      <View style={[styles.statsBox, { borderColor: theme.cardBorder }]}>
+      <View style={[styles.statsBox, { backgroundColor: theme.surfaceAlt }]}>
         <Text style={{ color: theme.text, fontSize: 12, fontWeight: '700' }}>Evolució del preu</Text>
         {hist === 'loading' ? (
           <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 4 }}>Carregant l'històric oficial…</Text>
@@ -166,7 +166,7 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap }: { theme:
 
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <Pressable
-          style={({ pressed }) => [styles.dirBtn, { flex: 1, borderColor: theme.accent, opacity: tripBusy ? 0.5 : pressed ? 0.7 : 1 }]}
+          style={({ pressed }) => [styles.dirBtn, { flex: 1, borderColor: theme.accentLine, backgroundColor: theme.accentSoft, opacity: tripBusy ? 0.5 : pressed ? 0.7 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] }]}
           disabled={tripBusy}
           onPress={async () => {
             let from = useStore.getState().location;
@@ -203,12 +203,12 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap }: { theme:
             }
           }}
         >
-          <Text style={{ color: theme.accent, fontWeight: '700', fontSize: 13 }}>
+          <Text style={{ color: theme.accent, fontWeight: '800', fontSize: 13.5 }}>
             {tripBusy ? 'Calculant…' : 'Veure el trajecte'}
           </Text>
         </Pressable>
         <Pressable
-          style={({ pressed }) => [styles.dirBtn, { flex: 1, borderColor: theme.accent, backgroundColor: theme.accent, opacity: pressed ? 0.8 : 1 }]}
+          style={({ pressed }) => [styles.dirBtn, elevation(theme, 1), { flex: 1, borderColor: theme.accent, backgroundColor: theme.accent, opacity: pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] }]}
           onPress={() => {
             const web = `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}&travelmode=driving`;
             // Sense l'app de Google Maps, el «google.navigation:» falla: obrim la web en lloc de no fer res.
@@ -219,7 +219,7 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap }: { theme:
             }
           }}
         >
-          <Text style={{ color: theme.accentOn, fontWeight: '800', fontSize: 13 }}>Guia'm ↗</Text>
+          <Text style={{ color: theme.accentOn, fontWeight: '800', fontSize: 13.5 }}>Guia'm ↗</Text>
         </Pressable>
       </View>
       {tripErr && <Text style={{ color: theme.warn, fontSize: 11, marginTop: 6 }}>{tripErr}</Text>}
@@ -228,10 +228,10 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap }: { theme:
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 16, fontWeight: '800', flex: 1, marginRight: 8 },
-  priceRow: { flexDirection: 'row', gap: 22, marginTop: 10, borderWidth: 1, borderRadius: 14, padding: 12 },
-  bigPrice: { fontSize: 21, fontWeight: '800' },
-  statsBox: { marginTop: 10, borderWidth: 1, borderRadius: 12, padding: 10 },
-  closeBtn: { width: 28, height: 28, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  dirBtn: { marginTop: 12, borderWidth: 1.5, borderRadius: 12, paddingVertical: 9, alignItems: 'center' },
+  title: { fontSize: 20, fontWeight: '800', flex: 1, marginRight: 8, letterSpacing: -0.3 },
+  priceRow: { flexDirection: 'row', gap: 22, marginTop: 12, borderWidth: 1, borderRadius: 18, padding: 14 },
+  bigPrice: { fontSize: 24, fontWeight: '800', letterSpacing: -0.4 },
+  statsBox: { marginTop: 12, borderRadius: 16, padding: 12 },
+  closeBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  dirBtn: { marginTop: 14, borderWidth: 1, borderRadius: 14, paddingVertical: 13, alignItems: 'center' },
 });

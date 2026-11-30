@@ -20,6 +20,7 @@ interface Props {
   onViewChange?: (center: LatLon, zoom: number) => void;
   followTick?: number;
   fitRequest?: MapFitRequest | null;
+  focus?: (LatLon & { tick: number }) | null;
 }
 
 /**
@@ -27,7 +28,7 @@ interface Props {
  * les seves coordenades via GeoJSON source + layers (cercle sempre visible; text
  * de preu amb col·lisió gestionada pel motor). Cap clúster ni recompte.
  */
-export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, sheetMode, onSelectStation, onViewChange, followTick, fitRequest }: Props) {
+export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, sheetMode, onSelectStation, onViewChange, followTick, fitRequest, focus }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const styleRef = useRef<string>('');
@@ -295,6 +296,12 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
       map.jumpTo({ center: [center.lon, center.lat] });
     }
   }
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !focus) return;
+    map.easeTo({ center: [focus.lon, focus.lat], duration: 550, padding: { top: 170, bottom: Math.round(window.innerHeight * 0.55), left: 0, right: 0 } });
+  }, [focus?.tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div style={{ position: 'absolute', inset: 0 }}>

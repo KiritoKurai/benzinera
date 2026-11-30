@@ -4,7 +4,7 @@ import { useStore, stationsFor, currentFuel, activeDiscounts, datasetTimeFor, fe
 import { withDistance } from '../data/analysis';
 import { applyDiscounts, applyDiscountsAll, type PricedStation } from '../data/discounts';
 import { haversineKm } from '../data/geo';
-import { Chip, titleCase, fmtAddress, SkeletonRows } from './components';
+import { Chip, titleCase, fmtAddress, SkeletonRows, elevation } from './components';
 import { StationDetail } from './StationDetail';
 import { NAV_CLEARANCE } from './BottomNav';
 import { openState } from '../data/hours';
@@ -59,8 +59,8 @@ const StationRow = React.memo(function StationRow({
           styles.row,
           {
             backgroundColor: theme.card,
-            borderColor: first ? theme.accent : theme.cardBorder,
-            borderWidth: first ? 1.8 : 1,
+            borderColor: first ? theme.accentLine : theme.cardBorder,
+            borderWidth: 1,
             opacity: pressed ? 0.7 : closed ? 0.72 : 1,
             transform: [{ scale: pressed ? 0.985 : 1 }],
           },
@@ -154,7 +154,7 @@ export function ListScreen({ theme, onShowMap }: { theme: Theme; onShowMap?: () 
         {age ? ` · baixats ${age}` : ''}
       </Text>
       {!!error && list.length > 0 && (
-        <View style={[styles.banner, { backgroundColor: theme.dark ? '#3d2c10' : '#fdf0d5', borderColor: theme.warn }]}>
+        <View style={[styles.banner, { backgroundColor: theme.warnSoft, borderColor: theme.warn }]}>
           <Text style={{ color: theme.warn, fontSize: 12, fontWeight: '700' }}>
             {`Sense connexió. Preus baixats ${age ?? 'fa una estona'}${dsTime ? ` · dades del Ministeri: ${dsTime.slice(0, -3)}` : ''}.`}
           </Text>
@@ -231,13 +231,13 @@ export function ListScreen({ theme, onShowMap }: { theme: Theme; onShowMap?: () 
         renderItem={({ item, index }) => <StationRow theme={theme} s={item} index={index} fav={favSet.has(item.id)} onPress={onPress} />}
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
-        contentContainerStyle={{ padding: 16, paddingTop: 54, paddingBottom: NAV_CLEARANCE + 40 }}
+        contentContainerStyle={{ padding: 16, paddingTop: 30, paddingBottom: NAV_CLEARANCE + 40 }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         initialNumToRender={14}
         windowSize={9}
         refreshControl={
-          <RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.dark ? '#0d1f31' : '#fffdf8'} />
+          <RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.card} />
         }
       />
 
@@ -264,14 +264,15 @@ function DetailSheet({ theme, onClose, children }: { theme: Theme; onClose: () =
   }, [t]);
   return (
     <View style={StyleSheet.absoluteFill}>
-      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.38)', opacity: t }]}>
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: theme.overlay, opacity: t }]}>
         <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel="Tanca la fitxa" />
       </Animated.View>
       <Animated.View
         style={[
           styles.detail,
+          elevation(theme, 3),
           {
-            backgroundColor: theme.dark ? '#0d1f31' : theme.card,
+            backgroundColor: theme.sheet,
             borderColor: theme.cardBorder,
             opacity: t,
             transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [80, 0] }) }],
@@ -286,15 +287,14 @@ function DetailSheet({ theme, onClose, children }: { theme: Theme; onClose: () =
 }
 
 const styles = StyleSheet.create({
-  h1: { fontSize: 22, fontWeight: '800' },
+  h1: { fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
   banner: { marginTop: 8, borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, marginTop: 10, marginBottom: 2 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 13, padding: 12, marginTop: 8 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, marginTop: 12, marginBottom: 4 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 18, paddingVertical: 13, paddingHorizontal: 14, marginTop: 8 },
   cta: { marginTop: 12, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 9 },
   grab: { width: 38, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 10 },
   detail: {
     position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '80%',
-    borderTopLeftRadius: 22, borderTopRightRadius: 22, borderTopWidth: 1, padding: 16, paddingTop: 10, paddingBottom: NAV_CLEARANCE + 10,
-    shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: -2 }, elevation: 16,
+    borderTopLeftRadius: 28, borderTopRightRadius: 28, borderTopWidth: 1, padding: 16, paddingTop: 10, paddingBottom: NAV_CLEARANCE + 10,
   },
 });

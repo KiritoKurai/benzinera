@@ -57,7 +57,7 @@ function EndpointPicker({ theme, label, value, onPick, useGps }: {
             onPick(g);
           }}
         >
-          <Text style={{ color: theme.dark ? '#04222e' : '#fbe9d0', fontSize: 11.5, fontWeight: '700' }}>GPS</Text>
+          <Text style={{ color: theme.chipOnText, fontSize: 11.5, fontWeight: '700' }}>GPS</Text>
         </Pressable>
       </View>
       {busy && <ActivityIndicator color={theme.accent} style={{ marginTop: 6 }} />}
@@ -120,7 +120,7 @@ export function RoutesScreen({ theme, onShowMap }: { theme: Theme; onShowMap?: (
   };
 
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingTop: 54, paddingBottom: NAV_CLEARANCE + 60 }} keyboardShouldPersistTaps="handled">
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingTop: 30, paddingBottom: NAV_CLEARANCE + 60 }} keyboardShouldPersistTaps="handled">
       <Text style={[styles.h1, { color: theme.text }]}>Les teves rutes</Text>
       <Text style={{ color: theme.textSoft, fontSize: 12, marginTop: 4 }}>
         Afegeix els trajectes habituals i et direm quines gasolineres del camí són més barates que les del teu voltant. Les rutes es guarden només al mòbil; per calcular el traçat, l'origen i la destinació s'envien una vegada al servidor públic de rutes (OSRM).
@@ -183,7 +183,7 @@ export function RoutesScreen({ theme, onShowMap }: { theme: Theme; onShowMap?: (
 
       {!adding ? (
         <PressScale style={[styles.addBtn, { backgroundColor: theme.chipOn }]} onPress={() => setAdding(true)} scaleTo={0.97}>
-          <Text style={{ color: theme.dark ? '#04222e' : '#fbe9d0', fontWeight: '800', fontSize: 14 }}>+ Nova ruta</Text>
+          <Text style={{ color: theme.chipOnText, fontWeight: '800', fontSize: 14 }}>+ Nova ruta</Text>
         </PressScale>
       ) : (
         <FadeInView dy={14}>
@@ -220,7 +220,7 @@ export function RoutesScreen({ theme, onShowMap }: { theme: Theme; onShowMap?: (
                 } finally { setBusy(false); }
               }}
             >
-              <Text style={{ color: theme.dark ? '#04222e' : '#fbe9d0', fontWeight: '800' }}>{busy ? 'Calculant…' : 'Desa la ruta'}</Text>
+              <Text style={{ color: theme.chipOnText, fontWeight: '800' }}>{busy ? 'Calculant…' : 'Desa la ruta'}</Text>
             </Pressable>
             <Pressable style={[styles.addBtn, { flex: 1, backgroundColor: 'transparent', borderWidth: 1, borderColor: theme.cardBorder }]} onPress={resetForm}>
               <Text style={{ color: theme.textSoft, fontWeight: '700' }}>Cancel·la</Text>
@@ -237,9 +237,9 @@ export function RoutesScreen({ theme, onShowMap }: { theme: Theme; onShowMap?: (
 }
 
 const styles = StyleSheet.create({
-  h1: { fontSize: 22, fontWeight: '800' },
+  h1: { fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
   input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, fontSize: 14 },
   smallBtn: { borderRadius: 12, paddingHorizontal: 14, justifyContent: 'center' },
-  addBtn: { borderRadius: 14, paddingVertical: 13, alignItems: 'center', marginTop: 14 },
-  routeCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 14, padding: 13, marginTop: 12 },
+  addBtn: { borderRadius: 14, paddingVertical: 14, alignItems: 'center', marginTop: 14 },
+  routeCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 18, padding: 14, marginTop: 12 },
 });

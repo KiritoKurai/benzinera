@@ -121,7 +121,7 @@ export default function App() {
             onPress={() => useStore.getState().dismissPrivacyNote()}
             accessibilityRole="button"
           >
-            <Text style={{ color: theme.dark ? '#04222e' : '#fbe9d0', fontWeight: '800', fontSize: 15 }}>Comença</Text>
+            <Text style={{ color: theme.chipOnText, fontWeight: '800', fontSize: 15 }}>Comença</Text>
           </Pressable>
           <Text style={{ color: theme.textSoft, fontSize: 11.5, textAlign: 'center', marginTop: 10 }}>
             Després et demanarem la ubicació. Si no la vols donar, pots cercar un municipi.
