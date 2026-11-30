@@ -7,6 +7,7 @@ import { haversineKm } from '../data/geo';
 import { Chip, titleCase, fmtAddress } from './components';
 import { StationDetail } from './StationDetail';
 import { NAV_CLEARANCE } from './BottomNav';
+import { openState } from '../data/hours';
 import { FadeInView, PressScale } from './motion';
 import { SkeletonRows } from './components';
 import type { Theme } from './theme';
@@ -91,7 +92,7 @@ export function ListScreen({ theme, onShowMap }: { theme: Theme; onShowMap?: () 
                 {titleCase(s.rotulo)} · {titleCase(s.municipio)}
               </Text>
               <Text style={{ color: theme.textSoft, fontSize: 10.5, marginTop: 1 }} numberOfLines={1}>
-                {s.distKm.toFixed(1).replace('.', ',')} km · {fmtAddress(s.address)} · {/24\s*h/i.test(s.horario) ? '24 h' : 'horari limitat'}
+                {s.distKm.toFixed(1).replace('.', ',')} km · {fmtAddress(s.address)} · {(() => { const o = openState(s.horario); return o.is24h ? '24 h' : o.state === 'open' ? o.label : o.state === 'closed' ? 'Tancat ara' : 'horari limitat'; })()}
                 {s.saldoCts > 0 ? ` · +${s.saldoCts} c/l saldo` : ''}
               </Text>
             </View>
