@@ -12,6 +12,7 @@ import { localAverage } from '../data/analysis';
 import { fetchOfficialHistory, type OfficialPoint } from '../data/ministerio';
 import { COMMON_FUELS } from '../data/fuelCatalog';
 import { PriceChart } from './PriceChart';
+import { openState } from '../data/hours';
 
 function fmt(n: number, dec = 3): string {
   return n.toFixed(dec).replace('.', ',');
@@ -26,6 +27,7 @@ function fmtDate(ts: number): string {
 export function StationDetail({ theme, s, distKm, onClose, onShowMap }: { theme: Theme; s: PricedStation; distKm: number | null; onClose: () => void; onShowMap?: () => void }) {
   const { favorites, settings, datasets, location } = useStore();
   const fav = favorites.includes(s.id);
+  const open = openState(s.horario || '');
   const fillLitres = settings.fillLitres;
   const ds = Object.values(datasets).find((x) => x.stations.some((st) => st.id === s.id));
   const avg = ds && location ? localAverage(ds.stations, location, 8) : null;
@@ -75,9 +77,9 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap }: { theme:
             {fmt(s.basePrice)} €
           </Text>
         </View>
-        {/24\s*h/i.test(s.horario || '') && (
-          <View style={{ marginLeft: 'auto', backgroundColor: theme.accent, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, alignSelf: 'flex-start' }}>
-            <Text style={{ color: theme.accentOn, fontSize: 10, fontWeight: '800' }}>24H</Text>
+        {open.state !== 'unknown' && (
+          <View style={{ marginLeft: 'auto', backgroundColor: open.state === 'open' ? theme.accent : 'transparent', borderWidth: open.state === 'open' ? 0 : 1, borderColor: theme.warn, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, alignSelf: 'flex-start' }}>
+            <Text style={{ color: open.state === 'open' ? theme.accentOn : theme.warn, fontSize: 10, fontWeight: '800' }}>{open.is24h ? '24H' : open.state === 'open' ? 'OBERT' : 'TANCAT'}</Text>
           </View>
         )}
         {s.instantCts > 0 && (
@@ -119,7 +121,7 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap }: { theme:
         </FadeInView>
       )}
 
-      <Text style={{ color: theme.textSoft, fontSize: 11.5, marginTop: 8 }}>{s.horario || 'Horari no disponible'}</Text>
+      <Text style={{ color: theme.textSoft, fontSize: 11.5, marginTop: 8 }}>{open.label ? `${open.label} · ` : ''}{s.horario || 'Horari no disponible'}</Text>
 
       <View style={[styles.statsBox, { borderColor: theme.cardBorder }]}>
         <Text style={{ color: theme.text, fontSize: 12, fontWeight: '700' }}>Evolució del preu</Text>
