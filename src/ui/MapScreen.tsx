@@ -23,7 +23,7 @@ function hapticTap() {
     Vibration.vibrate(10);
   } catch {}
 }
-import { Chip, titleCase, SkeletonRows } from './components';
+import { Chip, titleCase, fmtAddress, SkeletonRows } from './components';
 import { StationDetail } from './StationDetail';
 import { formatAge } from './formatAge';
 import { NAV_CLEARANCE } from './BottomNav';
@@ -113,7 +113,7 @@ function RankRow({
           {titleCase(s.rotulo)} · {titleCase(s.municipio)}
         </Text>
         <Text style={[styles.rowDetail, { color: theme.textSoft }]} numberOfLines={1}>
-          {s.distKm.toFixed(1).replace('.', ',')} km · {s.address ? titleCase(s.address) : s.horario || 'adreça no disponible'}
+          {s.distKm.toFixed(1).replace('.', ',')} km · {s.address ? fmtAddress(s.address) : s.horario || 'adreça no disponible'}
           {s.saldoCts > 0 && <Text style={{ color: saldoColor }}>{' · '}+{s.saldoCts} c/l saldo</Text>}
         </Text>
       </View>

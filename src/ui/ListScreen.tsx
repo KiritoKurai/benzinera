@@ -4,7 +4,7 @@ import { useStore, stationsFor, currentFuel, activeDiscounts , datasetTimeFor} f
 import { withDistance } from '../data/analysis';
 import { applyDiscountsAll, type PricedStation } from '../data/discounts';
 import { haversineKm } from '../data/geo';
-import { Chip, titleCase } from './components';
+import { Chip, titleCase, fmtAddress } from './components';
 import { StationDetail } from './StationDetail';
 import { NAV_CLEARANCE } from './BottomNav';
 import { FadeInView, PressScale } from './motion';
@@ -52,7 +52,7 @@ export function ListScreen({ theme, onShowMap }: { theme: Theme; onShowMap?: () 
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg }}>
-      <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 54, paddingBottom: 96 }}>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 54, paddingBottom: NAV_CLEARANCE + 70 }}>
         <Text style={[styles.h1, { color: theme.text }]}>Llista</Text>
         <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 2 }}>
           {list.length === 300 && !brandFilter.trim() ? '300+' : list.length} estacions dins de {settings.radiusKm} km · distàncies en línia recta · {fuel.name}
@@ -91,7 +91,7 @@ export function ListScreen({ theme, onShowMap }: { theme: Theme; onShowMap?: () 
                 {titleCase(s.rotulo)} · {titleCase(s.municipio)}
               </Text>
               <Text style={{ color: theme.textSoft, fontSize: 10.5, marginTop: 1 }} numberOfLines={1}>
-                {s.distKm.toFixed(1).replace('.', ',')} km · {titleCase(s.address)} · {/24\s*h/i.test(s.horario) ? '24 h' : 'horari limitat'}
+                {s.distKm.toFixed(1).replace('.', ',')} km · {fmtAddress(s.address)} · {/24\s*h/i.test(s.horario) ? '24 h' : 'horari limitat'}
                 {s.saldoCts > 0 ? ` · +${s.saldoCts} c/l saldo` : ''}
               </Text>
             </View>

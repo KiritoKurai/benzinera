@@ -6,7 +6,7 @@ import { useStore } from '../state/store';
 import { routeTrip } from '../data/routing';
 import { getDevicePosition } from './useLocation';
 import { statsFor, type StationStats } from '../data/history';
-import { titleCase } from './components';
+import { titleCase, fmtAddress } from './components';
 import { FadeInView, Pop, PressScale } from './motion';
 import { localAverage } from '../data/analysis';
 import { fetchOfficialHistory, type OfficialPoint } from '../data/ministerio';
@@ -64,7 +64,7 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap }: { theme:
         </View>
       </View>
       <Text style={{ color: theme.textSoft, fontSize: 11.5, marginTop: 2 }} numberOfLines={1}>
-        {titleCase(s.address)} · {titleCase(s.municipio)}
+        {fmtAddress(s.address)} · {titleCase(s.municipio)}
         {distKm !== null ? ` · ${distKm.toFixed(1).replace('.', ',')} km` : ''}
       </Text>
 

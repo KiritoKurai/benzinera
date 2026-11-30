@@ -49,7 +49,7 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
   };
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: theme.bg }} contentContainerStyle={{ padding: 16, paddingTop: 54, paddingBottom: 100 }}>
+    <ScrollView style={{ flex: 1, backgroundColor: theme.bg }} contentContainerStyle={{ padding: 16, paddingTop: 54, paddingBottom: 150 }}>
       <Text style={[styles.h1, { color: theme.text }]}>Ajustos</Text>
 
       <Text style={[styles.h2, { color: theme.text }]}>Disseny</Text>

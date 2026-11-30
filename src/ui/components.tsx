@@ -99,3 +99,17 @@ export function SkeletonRows({ theme, n = 3 }: { theme: Theme; n?: number }) {
     </View>
   );
 }
+
+/** Adreça neta: sense comes dobles, sense «Calle C/» redundant, amb majúscules per paraula. */
+export function fmtAddress(raw: string): string {
+  const a = (raw || '')
+    .replace(/\s+/g, ' ')
+    .replace(/\s*,(\s*,)+/g, ',')
+    .replace(/\s+,/g, ',')
+    .replace(/,\s*$/, '')
+    .replace(/^(calle|carrer|avenida|avinguda|plaza|plaça|paseo|passeig|carretera)\s+(c\/|cl\.?|av\/|avda\.?|pl\/|ctra\.?)\s+/i, '$1 ')
+    .replace(/^(c\/|cl\.?)\s+/i, 'Calle ')
+    .replace(/,(\S)/g, ', $1')
+    .trim();
+  return titleCase(a);
+}
