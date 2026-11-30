@@ -263,7 +263,7 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
 
       <Text style={[styles.h2, { color: theme.text }]}>Càlcul d'estalvi</Text>
       <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 2 }}>
-        Els litres que omples habitualment, per calcular el cost del dipòsit i l'estalvi dels suggeriments. Les xifres són brutes: no hi descompten el trajecte.
+        Els litres que omples habitualment, per calcular el cost del dipòsit i l'estalvi dels suggeriments. L'estalvi net descompta una estimació del desviament (consum de sota).
       </Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 }}>
         <Text style={{ color: theme.text, fontSize: 12.5, flex: 1 }}>Dipòsit / ompliment habitual</Text>
