@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, TextInput, FlatList, RefreshControl, ScrollView, Animated, Easing } from 'react-native';
+import { View, Text, StyleSheet, Pressable, TextInput, FlatList, RefreshControl, ScrollView, Animated, Easing, PanResponder } from 'react-native';
 import { useStore, stationsFor, currentFuel, activeDiscounts, datasetTimeFor, fetchedAtFor } from '../state/store';
 import { withDistance } from '../data/analysis';
 import { applyDiscounts, applyDiscountsAll, type PricedStation } from '../data/discounts';
@@ -256,16 +256,39 @@ export function ListScreen({ theme, onShowMap }: { theme: Theme; onShowMap?: () 
   );
 }
 
-/** Full inferior amb fons enfosquit: puja amb una molla i es tanca tocant fora. */
+/** Full inferior amb fons enfosquit: puja amb una molla, es tanca tocant fora o lliscant-lo avall. */
 function DetailSheet({ theme, onClose, children }: { theme: Theme; onClose: () => void; children: React.ReactNode }) {
   const t = useRef(new Animated.Value(0)).current;
+  const drag = useRef(new Animated.Value(0)).current;
+  const closing = useRef(false);
+  const close = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
+    Animated.parallel([
+      Animated.timing(t, { toValue: 0, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
+      Animated.timing(drag, { toValue: 0, duration: 200, useNativeDriver: true }),
+    ]).start(() => onClose());
+  }, [t, drag, onClose]);
   useEffect(() => {
-    Animated.timing(t, { toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    Animated.spring(t, { toValue: 1, useNativeDriver: true, speed: 14, bounciness: 4 }).start();
   }, [t]);
+  const pan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx) * 1.2,
+      onPanResponderMove: (_, g) => drag.setValue(Math.max(0, g.dy)),
+      onPanResponderRelease: (_, g) => {
+        if (g.dy > 90 || g.vy > 0.7) closeRef.current();
+        else Animated.spring(drag, { toValue: 0, useNativeDriver: true, speed: 18, bounciness: 8 }).start();
+      },
+      onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start(),
+    }),
+  ).current;
+  const closeRef = useRef(close);
+  closeRef.current = close;
   return (
     <View style={StyleSheet.absoluteFill}>
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: theme.overlay, opacity: t }]}>
-        <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel="Tanca la fitxa" />
+        <Pressable style={{ flex: 1 }} onPress={close} accessibilityLabel="Tanca la fitxa" />
       </Animated.View>
       <Animated.View
         style={[
@@ -274,12 +297,14 @@ function DetailSheet({ theme, onClose, children }: { theme: Theme; onClose: () =
           {
             backgroundColor: theme.sheet,
             borderColor: theme.cardBorder,
-            opacity: t,
-            transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [80, 0] }) }],
+            opacity: t.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0, 1, 1] }),
+            transform: [{ translateY: Animated.add(t.interpolate({ inputRange: [0, 1], outputRange: [420, 0] }), drag) }],
           },
         ]}
       >
-        <View style={[styles.grab, { backgroundColor: theme.cardBorder }]} />
+        <View {...pan.panHandlers} style={{ paddingTop: 6, paddingBottom: 8, marginTop: -6 }}>
+          <View style={[styles.grab, { backgroundColor: theme.textFaint, opacity: 0.45 }]} />
+        </View>
         {children}
       </Animated.View>
     </View>
@@ -292,7 +317,7 @@ const styles = StyleSheet.create({
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, marginTop: 12, marginBottom: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 18, paddingVertical: 13, paddingHorizontal: 14, marginTop: 8 },
   cta: { marginTop: 12, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 9 },
-  grab: { width: 38, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 10 },
+  grab: { width: 44, height: 5, borderRadius: 3, alignSelf: 'center', marginBottom: 6 },
   detail: {
     position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '80%',
     borderTopLeftRadius: 28, borderTopRightRadius: 28, borderTopWidth: 1, padding: 16, paddingTop: 10, paddingBottom: NAV_CLEARANCE + 10,

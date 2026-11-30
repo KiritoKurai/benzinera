@@ -79,7 +79,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
         type: 'Feature' as const,
         id: s.id,
         geometry: { type: 'Point' as const, coordinates: [s.lon, s.lat] },
-        properties: { sid: s.id, name: shortName(s.rotulo || ''), price: s.price.toFixed(3).replace('.', ','), sort: Math.round(s.price * 1000), cheap: cheapestIds.has(s.id) ? 1 : 0, sel: s.id === selectedId ? 1 : 0 },
+        properties: { sid: s.id, name: shortName(s.rotulo || ''), price: s.price.toFixed(3).replace('.', ','), sort: s.id === selectedId ? 0 : Math.round(s.price * 1000), cheap: cheapestIds.has(s.id) ? 1 : 0, sel: s.id === selectedId ? 1 : 0 },
       })),
     }),
     [stations, cheapestIds, selectedId],
@@ -178,7 +178,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
           type="symbol"
           minzoom={12}
           maxzoom={13}
-          filter={['==', ['get', 'cheap'], 1]}
+          filter={['all', ['==', ['get', 'cheap'], 1], ['!=', ['get', 'sel'], 1]]}
           layout={{
             'text-font': ['Noto Sans Bold'],
             'text-field': ['get', 'name'],
@@ -201,6 +201,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
           id="stationsNames"
           type="symbol"
           minzoom={13}
+          filter={['!=', ['get', 'sel'], 1]}
           layout={{
             'text-font': ['Noto Sans Bold'],
             'text-field': ['get', 'name'],
@@ -224,6 +225,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
           id="stationsPrices"
           type="symbol"
           minzoom={11}
+          filter={['!=', ['get', 'sel'], 1]}
           layout={{
             'text-font': ['Noto Sans Bold'],
             'text-field': ['get', 'price'],
@@ -241,6 +243,27 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
             'text-color': ['case', ['==', ['get', 'cheap'], 1], theme.dark ? '#5eead4' : '#0b6b4f', theme.text],
             'text-halo-color': theme.dark ? '#08121e' : '#ffffff',
             'text-halo-width': 2,
+          }}
+        />
+        {/* Nom i preu de l'estació seleccionada: sempre visibles, a qualsevol zoom */}
+        <Layer
+          id="stationsSelLabel"
+          type="symbol"
+          filter={['==', ['get', 'sel'], 1]}
+          layout={{
+            'text-font': ['Noto Sans Bold'],
+            'text-field': ['format', ['get', 'name'], { 'font-scale': 0.9 }, '\n', {}, ['get', 'price'], { 'font-scale': 1.15 }],
+            'text-size': 13,
+            'text-offset': [0, 1.9],
+            'text-anchor': 'top',
+            'text-line-height': 1.15,
+            'text-allow-overlap': true,
+            'text-ignore-placement': true,
+          }}
+          paint={{
+            'text-color': theme.dark ? '#ffffff' : '#271e16',
+            'text-halo-color': theme.dark ? '#08121e' : '#ffffff',
+            'text-halo-width': 2.4,
           }}
         />
         {/* Halo de l'estació seleccionada (fitxa oberta) */}
@@ -270,7 +293,8 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
               16, ['case', ['==', ['get', 'sel'], 1], 0.88, 0.68],
             ],
             'icon-allow-overlap': true,
-            'icon-ignore-placement': false,
+            // la icona no bloqueja els textos: així el preu i el nom no desapareixen sota el surtidor
+            'icon-ignore-placement': true,
           }}
         />
       </GeoJSONSource>
