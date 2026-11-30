@@ -13,6 +13,7 @@ import { fetchOfficialHistory, type OfficialPoint } from '../data/ministerio';
 import { COMMON_FUELS } from '../data/fuelCatalog';
 import { PriceChart } from './PriceChart';
 import { openState } from '../data/hours';
+import { bestDayToFill } from '../data/bestDay';
 
 function fmt(n: number, dec = 3): string {
   return n.toFixed(dec).replace('.', ',');
@@ -136,6 +137,16 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap }: { theme:
         ) : hist.length >= 2 ? (
           <View style={{ marginTop: 6 }}>
             <PriceChart theme={theme} points={hist} fuelShort={COMMON_FUELS.find((f) => f.id === settings.fuelId)?.short ?? ''} />
+            {(() => {
+              const bd = bestDayToFill(hist);
+              return bd ? (
+                <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 6 }}>
+                  Els últims {bd.days} dies, el {bd.day} ha estat de mitjana {Math.abs(bd.diffCts).toFixed(1).replace('.', ',')} c/l més barat. Indicatiu: són només {bd.days} dies de dades.
+                </Text>
+              ) : (
+                <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 6 }}>Millor dia per tombar: encara no hi ha prou dades per dir-ho amb fiabilitat.</Text>
+              );
+            })()}
           </View>
         ) : hist.length === 1 ? (
           <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 4 }}>
