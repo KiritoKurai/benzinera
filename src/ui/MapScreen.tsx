@@ -262,7 +262,7 @@ export function MapScreen({ theme, onShowList }: { theme: Theme; onShowList?: ()
       />
       <Pressable
         accessibilityLabel="Centra el mapa a la meva posició"
-        style={[styles.recenter, { bottom: (trip ? 96 : (sheetTop !== null ? winH - sheetTop : sheetH) + 14), backgroundColor: theme.card, borderColor: theme.cardBorder, opacity: centering ? 0.5 : 1 }]}
+        style={[styles.recenter, { bottom: (trip ? NAV_CLEARANCE + 6 + 84 : (sheetTop !== null ? winH - sheetTop : sheetH) + 14), backgroundColor: theme.card, borderColor: theme.cardBorder, opacity: centering ? 0.5 : 1 }]}
         disabled={centering}
         onPress={async () => {
           setCentering(true);
@@ -285,7 +285,7 @@ export function MapScreen({ theme, onShowList }: { theme: Theme; onShowList?: ()
         <Text style={{ fontSize: 17, color: theme.accent }}>◎</Text>
       </Pressable>
       {locateError && (
-        <View style={[styles.locateErr, { bottom: (trip ? 96 : (sheetTop !== null ? winH - sheetTop : sheetH) + 14) + 44, backgroundColor: theme.card, borderColor: theme.warn }]}>
+        <View style={[styles.locateErr, { bottom: (trip ? NAV_CLEARANCE + 6 + 84 : (sheetTop !== null ? winH - sheetTop : sheetH) + 14) + 44, backgroundColor: theme.card, borderColor: theme.warn }]}>
           <Text style={{ fontSize: 12, color: theme.text }}>No he pogut obtenir la teva posició</Text>
         </View>
       )}
@@ -582,7 +582,7 @@ export function MapScreen({ theme, onShowList }: { theme: Theme; onShowList?: ()
 
 const styles = StyleSheet.create({
   tripPanel: {
-    position: 'absolute', left: 10, right: 10, bottom: 8, borderRadius: 18, borderWidth: 1.5,
+    position: 'absolute', left: 10, right: 10, bottom: NAV_CLEARANCE + 6, borderRadius: 18, borderWidth: 1.5,
     paddingHorizontal: 14, paddingVertical: 11, flexDirection: 'row', alignItems: 'center', gap: 10,
     shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 6, zIndex: 25,
   },
