@@ -7,6 +7,7 @@ export interface Theme {
   text: string;
   textSoft: string;
   accent: string; // color principal (preu bo, CTA)
+  warn: string; // avisos: font canviada, caducat, a reconfirmar
   accentOn: string; // text sobre accent
   chip: string;
   chipOn: string;
@@ -30,6 +31,7 @@ export const THEMES: Record<'A' | 'B', Theme> = {
     text: '#e2f3ff',
     textSoft: '#8fb8cf',
     accent: '#5eead4',
+    warn: '#ffb26b',
     accentOn: '#062b2b',
     chip: 'rgba(13,33,51,0.85)',
     chipOn: '#38bdf8',
@@ -51,9 +53,10 @@ export const THEMES: Record<'A' | 'B', Theme> = {
     text: '#3d2f24',
     textSoft: '#a58a6f',
     accent: '#e2633c',
+    warn: '#c2410c',
     accentOn: '#ffffff',
     chip: '#fffdf8',
-    chipOn: '#3d2f24',
+    chipOn: '#c94f2b',
     pillBg: '#fffdf8',
     pillText: '#5b4636',
     pillCheapBg: '#e2633c',
@@ -64,3 +67,37 @@ export const THEMES: Record<'A' | 'B', Theme> = {
     dark: false,
   },
 };
+
+export interface Accent {
+  id: string;
+  name: string;
+  color: string; // accent principal
+  onDark: string; // variant llegible sobre fons fosc
+}
+
+export const ACCENTS: Accent[] = [
+  { id: 'terracota', name: 'Terracota', color: '#e2633c', onDark: '#ff8a5c' },
+  { id: 'ambre', name: 'Ambre', color: '#d97706', onDark: '#fbbf24' },
+  { id: 'corall', name: 'Corall', color: '#e11d48', onDark: '#fb7185' },
+  { id: 'oceà', name: 'Oceà', color: '#0284c7', onDark: '#38bdf8' },
+];
+
+/** Aplica un accent personalitzat sobre un tema base (toca tots els rols derivats). */
+export function applyAccent(base: Theme, accentId?: string): Theme {
+  const acc = ACCENTS.find((a) => a.id === accentId);
+  if (!acc) return base;
+  const color = base.dark ? acc.onDark : acc.color;
+  return {
+    ...base,
+    accent: color,
+    chipOn: color,
+    pillCheapBg: color,
+    routeLine: color,
+  };
+}
+
+/** Tema efectiu: mode automàtic = Dia càlid de 7h a 20h, Nit la resta. */
+export function resolveTheme(settings: { themeId: 'A' | 'B'; themeAuto?: boolean; accentId?: string }, now = new Date()): Theme {
+  const id = settings.themeAuto ? (now.getHours() >= 7 && now.getHours() < 20 ? 'B' : 'A') : settings.themeId;
+  return applyAccent(THEMES[id], settings.accentId);
+}

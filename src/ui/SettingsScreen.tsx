@@ -1,14 +1,55 @@
-import React from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, Pressable, ScrollView, StyleSheet, TextInput, Platform, ActivityIndicator } from 'react-native';
 import { useStore } from '../state/store';
-import { THEMES, type Theme } from './theme';
+import { THEMES, type Theme, ACCENTS } from './theme';
 import { COMMON_FUELS } from '../data/fuelCatalog';
+import { DISCOUNT_CATALOG, offerStatus, savedStatus } from '../data/discounts';
+import { checkAllWatchable, type SourceCheck } from '../data/sourceWatch';
+import { changedPrograms } from '../state/store';
 import { Chip } from './components';
 
 export function SettingsScreen({ theme }: { theme: Theme }) {
-  const { settings } = useStore();
+  const { settings, discounts, sourceChecks } = useStore();
+  const [customProgram, setCustomProgram] = useState('');
+  const [customRotulo, setCustomRotulo] = useState('');
+  const [customCts, setCustomCts] = useState('');
+  const [customKind, setCustomKind] = useState<'instant' | 'saldo'>('instant');
+  const [updBusy, setUpdBusy] = useState(false);
+  const [updMsg, setUpdMsg] = useState<string | null>(null);
+  const [srcBusy, setSrcBusy] = useState(false);
+  const [srcDone, setSrcDone] = useState(false);
+  const checkSources = async () => {
+    setSrcBusy(true);
+    setSrcDone(false);
+    try {
+      await checkAllWatchable((c) => useStore.getState().setSourceCheck(c));
+    } finally {
+      setSrcBusy(false);
+      setSrcDone(true);
+    }
+  };
+  const checkUpdate = async () => {
+    setUpdBusy(true);
+    setUpdMsg(null);
+    try {
+      const Updates = await import('expo-updates');
+      const r = await Updates.checkForUpdateAsync();
+      if (r.isAvailable) {
+        await Updates.fetchUpdateAsync();
+        setUpdMsg('Nova versió baixada. Reiniciant…');
+        await Updates.reloadAsync();
+      } else {
+        setUpdMsg('Ja tens la darrera versió publicada.');
+      }
+    } catch {
+      setUpdMsg('No es poden cercar actualitzacions en aquest entorn.');
+    } finally {
+      setUpdBusy(false);
+    }
+  };
+
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: theme.bg }} contentContainerStyle={{ padding: 16, paddingTop: 54 }}>
+    <ScrollView style={{ flex: 1, backgroundColor: theme.bg }} contentContainerStyle={{ padding: 16, paddingTop: 54, paddingBottom: 100 }}>
       <Text style={[styles.h1, { color: theme.text }]}>Ajustos</Text>
 
       <Text style={[styles.h2, { color: theme.text }]}>Disseny</Text>
@@ -33,12 +74,198 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
         })}
       </View>
 
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14 }}>
+        <Text style={{ color: theme.text, fontWeight: '700', fontSize: 13, flex: 1 }}>Automàtic (clar de dia, nit de nit)</Text>
+        <Pressable
+          onPress={() => useStore.getState().setThemeAuto(!settings.themeAuto)}
+          style={{ width: 46, height: 27, borderRadius: 14, justifyContent: 'center', padding: 3, backgroundColor: settings.themeAuto ? theme.accent : theme.cardBorder }}
+          accessibilityLabel="Tema automàtic"
+        >
+          <View style={{ width: 21, height: 21, borderRadius: 11, backgroundColor: '#fff', alignSelf: settings.themeAuto ? 'flex-end' : 'flex-start' }} />
+        </Pressable>
+      </View>
+
+      <Text style={[styles.h2, { color: theme.text }]}>Accent</Text>
+      <View style={{ flexDirection: 'row', gap: 12, marginTop: 8 }}>
+        {ACCENTS.map((a) => {
+          const on = settings.accentId === a.id;
+          return (
+            <Pressable key={a.id} onPress={() => useStore.getState().setAccent(settings.accentId === a.id ? undefined : a.id)} accessibilityLabel={`Accent ${a.name}`}>
+              <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: a.color, borderWidth: on ? 3 : 0, borderColor: theme.text, alignItems: 'center', justifyContent: 'center' }}>
+                {on && <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: '#fff' }} />}
+              </View>
+              <Text style={{ color: theme.textSoft, fontSize: 10, textAlign: 'center', marginTop: 4 }}>{a.name}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: theme.text, fontWeight: '700', fontSize: 13 }}>Fons viu</Text>
+          <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 1 }}>Llums càlides en moviment darrere les pantalles (fora del mapa)</Text>
+        </View>
+        <Pressable
+          onPress={() => useStore.getState().setLivingBg(!settings.livingBg)}
+          style={{ width: 46, height: 27, borderRadius: 14, justifyContent: 'center', padding: 3, backgroundColor: settings.livingBg ? theme.accent : theme.cardBorder }}
+          accessibilityLabel="Fons viu"
+        >
+          <View style={{ width: 21, height: 21, borderRadius: 11, backgroundColor: '#fff', alignSelf: settings.livingBg ? 'flex-end' : 'flex-start' }} />
+        </Pressable>
+      </View>
+
       <Text style={[styles.h2, { color: theme.text }]}>Combustible per defecte</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 8, gap: 0 }}>
         {COMMON_FUELS.map((f) => (
           <View key={f.id} style={{ marginBottom: 6 }}>
             <Chip theme={theme} label={f.name} on={f.id === settings.fuelId} onPress={() => useStore.getState().setFuel(f.id)} />
           </View>
+        ))}
+      </View>
+
+      <Text style={[styles.h2, { color: theme.text }]}>Els meus descomptes</Text>
+      <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 2 }}>
+        Per comparar el preu real. "Immediat" resta del preu que pagues ara; "saldo" s'acumula per a futures compres (p. ex. Waylet) i es mostra a part.
+      </Text>
+      {discounts.map((d) => (
+        <View key={d.id} style={[styles.discRow, { borderColor: theme.cardBorder, backgroundColor: theme.card }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: theme.text, fontWeight: '700', fontSize: 13 }}>{d.program}</Text>
+            <Text style={{ color: theme.textSoft, fontSize: 11 }}>
+              {d.rotuloMatch.split('|').join(' / ')} · {(d.valueType ?? 'cts') === 'pct' ? `${d.ctsPerL} %` : `${d.ctsPerL} c/l`} · {d.kind === 'saldo' ? 'saldo' : 'immediat'}
+            </Text>
+            {changedPrograms(sourceChecks).has(d.program) && !d.personal ? (
+              <Text style={{ color: theme.warn, fontSize: 9.5, marginTop: 2, fontWeight: '700' }}>
+                {'LA FONT HA CANVIAT des de la revisió: sense confirmar i EXCLÒS del càlcul. Torna-lo a afegir per confirmar l\'import.'}
+              </Text>
+            ) : (
+            <Text style={{ color: savedStatus(d) === 'expired' ? theme.warn : theme.textSoft, fontSize: 9.5, marginTop: 2 }}>
+              {savedStatus(d) === 'expired'
+                ? 'CADUCAT: ja no s\'aplica. Elimina\'l o actualitza\'l.'
+                : savedStatus(d) === 'review'
+                  ? `A reconfirmar: la font es va verificar fa molt (${d.lastVerified}). NO s'aplica fins que el tornis a afegir amb dada nova.`
+                  : savedStatus(d) === 'personal'
+                    ? `Import personal no verificat${d.addedAt ? ` · afegit el ${d.addedAt.slice(0, 10).split('-').reverse().join('/')}` : ''}.`
+                    : `Vigent · font verificada ${d.lastVerified!.split('-').reverse().join('/')}`}
+            </Text>
+            )}
+          </View>
+          <Pressable onPress={() => useStore.getState().removeDiscount(d.id)} hitSlop={8}>
+            <Text style={{ color: theme.textSoft, fontWeight: '700' }}>✕</Text>
+          </Pressable>
+        </View>
+      ))}
+      <Text style={{ color: theme.textSoft, fontSize: 11.5, marginTop: 10, fontWeight: '700' }}>Catàleg de programes (Espanya):</Text>
+      {DISCOUNT_CATALOG.filter((o) => !discounts.some((d) => d.program === o.program) && offerStatus(o) !== 'expired' && (offerStatus(o) === 'current' || o.informational || o.defaultValue === 0)).map((o) => {
+        const st = offerStatus(o);
+        const val = o.defaultValue > 0 ? (o.valueType === 'pct' ? `${o.defaultValue} %` : `${o.defaultValue} c/l`) : null;
+        return (
+          <View key={o.id} style={[styles.discRow, { borderColor: theme.cardBorder, backgroundColor: theme.card, alignItems: 'flex-start' }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: theme.text, fontWeight: '700', fontSize: 13 }}>{o.program}</Text>
+              <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 1 }}>
+                {val ? `${val} · ` : ''}{o.kind === 'saldo' ? 'saldo' : 'immediat'}
+                {o.informational ? ' · sense import fix' : ''}
+                {st === 'review' ? ' · A REVISAR' : ''}
+              </Text>
+              <Text style={{ color: theme.textSoft, fontSize: 10.5, marginTop: 3 }}>{o.note}</Text>
+              {o.conditions && (
+                <Text style={{ color: theme.textSoft, fontSize: 10, marginTop: 2, fontStyle: 'italic' }}>Condicions: {o.conditions}</Text>
+              )}
+              <Text style={{ color: theme.textSoft, fontSize: 9.5, marginTop: 3 }}>
+                Font: {o.sourceUrl.replace(/^https?:\/\//, '').split('/')[0]}{o.sourceAsOf ? ` · la font diu: ${o.sourceAsOf.split('-').reverse().join('/')}` : ''} · verificat per nosaltres: {o.lastVerified.split('-').reverse().join('/')}
+              </Text>
+            </View>
+            {!o.informational && o.defaultValue > 0 && (
+              <Pressable
+                style={{ backgroundColor: theme.chipOn, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6, marginLeft: 8 }}
+                onPress={() =>
+                  useStore.getState().addDiscount({
+                    id: `d${Date.now()}`,
+                    program: o.program,
+                    rotuloMatch: o.rotuloMatch,
+                    ctsPerL: o.defaultValue,
+                    valueType: o.valueType,
+                    kind: o.kind,
+                    note: o.note,
+                    sourceUrl: o.sourceUrl,
+                    lastVerified: o.lastVerified,
+                    expiresAt: o.expiresAt,
+                    addedAt: new Date().toISOString(),
+                  })
+                }
+              >
+                <Text style={{ color: theme.dark ? '#04222e' : '#fbe9d0', fontWeight: '800', fontSize: 11 }}>Afegeix</Text>
+              </Pressable>
+            )}
+          </View>
+        );
+      })}
+      <Text style={{ color: theme.textSoft, fontSize: 10.5, marginTop: 6 }}>
+        El catàleg es revisa a mà amb fonts oficials: cada programa porta la seva font i data de verificació, i els que caduquen desapareixen sols. Res s'activa sense que tu l'afegeixis; l'import real depèn del teu nivell, confirma'l a l'app del programa. Els preus de les estacions, en canvi, s'actualitzen sols del Ministeri.
+      </Text>
+      <Text style={{ color: theme.textSoft, fontSize: 10, marginTop: 4 }}>
+        Última revisió del catàleg: {DISCOUNT_CATALOG.map((o) => o.lastVerified).sort().reverse()[0].split('-').reverse().join('/')}. Les novetats arriben amb les actualitzacions de l'app; no hi ha connexió en directe amb els programes.
+      </Text>
+      <Text style={{ color: theme.textSoft, fontSize: 11.5, marginTop: 12, fontWeight: '700' }}>O un de personalitzat:</Text>
+      <View style={{ flexDirection: 'row', gap: 6, marginTop: 6 }}>
+        <TextInput
+          style={[styles.input, { flex: 1.4, color: theme.text, borderColor: theme.cardBorder, backgroundColor: theme.card }]}
+          placeholder="Nom (p. ex. Targeta X)"
+          placeholderTextColor={theme.textSoft}
+          value={customProgram}
+          onChangeText={setCustomProgram}
+        />
+        <TextInput
+          style={[styles.input, { flex: 1, color: theme.text, borderColor: theme.cardBorder, backgroundColor: theme.card }]}
+          placeholder="Ròtul (CEPSA)"
+          placeholderTextColor={theme.textSoft}
+          value={customRotulo}
+          onChangeText={setCustomRotulo}
+          autoCapitalize="characters"
+        />
+      </View>
+      <View style={{ flexDirection: 'row', gap: 6, marginTop: 6, alignItems: 'center' }}>
+        <TextInput
+          style={[styles.input, { width: 70, color: theme.text, borderColor: theme.cardBorder, backgroundColor: theme.card }]}
+          placeholder="c/l"
+          placeholderTextColor={theme.textSoft}
+          value={customCts}
+          onChangeText={setCustomCts}
+          keyboardType="numeric"
+        />
+        <Chip theme={theme} label="Immediat" on={customKind === 'instant'} onPress={() => setCustomKind('instant')} />
+        <Chip theme={theme} label="Saldo" on={customKind === 'saldo'} onPress={() => setCustomKind('saldo')} />
+        <Pressable
+          style={[styles.addBtn, { backgroundColor: theme.chipOn }]}
+          onPress={() => {
+            const cts = Number(customCts.replace(',', '.'));
+            if (!customProgram.trim() || !customRotulo.trim() || !Number.isFinite(cts) || cts <= 0) return;
+            useStore.getState().addDiscount({
+              id: `d${Date.now()}`,
+              program: customProgram.trim(),
+              rotuloMatch: customRotulo.trim().toUpperCase(),
+              ctsPerL: cts,
+              valueType: 'cts',
+              kind: customKind,
+              personal: true,
+              addedAt: new Date().toISOString(),
+            });
+            setCustomProgram(''); setCustomRotulo(''); setCustomCts('');
+          }}
+        >
+          <Text style={{ color: theme.dark ? '#04222e' : '#fbe9d0', fontWeight: '800', fontSize: 13 }}>Afegeix</Text>
+        </Pressable>
+      </View>
+
+      <Text style={[styles.h2, { color: theme.text }]}>Càlcul d'estalvi</Text>
+      <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 2 }}>
+        Els litres que omples habitualment, per calcular el cost del dipòsit i l'estalvi dels suggeriments. Les xifres són brutes: no hi descompten el trajecte.
+      </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 }}>
+        <Text style={{ color: theme.text, fontSize: 12.5, flex: 1 }}>Dipòsit / ompliment habitual</Text>
+        {[30, 40, 50].map((l) => (
+          <Chip key={l} theme={theme} label={`${l} l`} on={settings.fillLitres === l} onPress={() => useStore.getState().setFill(l)} />
         ))}
       </View>
 
@@ -56,12 +283,73 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
         ))}
       </View>
 
+      {Platform.OS !== 'web' && (
+        <>
+          <Text style={[styles.h2, { color: theme.text }]}>Actualitzacions</Text>
+          <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 2 }}>
+            Les novetats del catàleg de descomptes i les millores de l'app arriben com a actualització ràpida: sense reinstal·lar res. L'app també ho comprova sola en obrir-se.
+          </Text>
+          <Pressable
+            style={[styles.addBtn, { backgroundColor: theme.chipOn, opacity: updBusy ? 0.5 : 1 }]}
+            disabled={updBusy}
+            onPress={checkUpdate}
+          >
+            <Text style={{ color: theme.dark ? '#04222e' : '#fbe9d0', fontWeight: '800', fontSize: 14 }}>
+              {updBusy ? 'Comprovant…' : 'Cerca actualitzacions'}
+            </Text>
+          </Pressable>
+          {updBusy && <ActivityIndicator color={theme.accent} style={{ marginTop: 8 }} />}
+          {updMsg && <Text style={{ color: theme.textSoft, fontSize: 11.5, marginTop: 8 }}>{updMsg}</Text>}
+
+          <Pressable
+            style={[styles.addBtn, { backgroundColor: 'transparent', borderWidth: 1, borderColor: theme.cardBorder, opacity: srcBusy ? 0.5 : 1 }]}
+            disabled={srcBusy}
+            onPress={checkSources}
+          >
+            <Text style={{ color: theme.text, fontWeight: '700', fontSize: 13 }}>
+              {srcBusy ? 'Comprovant fonts…' : 'Comprova si les fonts dels descomptes han canviat'}
+            </Text>
+          </Pressable>
+          {srcBusy && <ActivityIndicator color={theme.accent} style={{ marginTop: 8 }} />}
+          {(srcDone || Object.keys(sourceChecks).length > 0) && (
+            <View style={{ marginTop: 8 }}>
+              {DISCOUNT_CATALOG.map((o) => {
+                const c = sourceChecks[o.id];
+                const txt = !o.watch
+                  ? `verificació no disponible des de l'app (font bloquejada o dinàmica); es manté la revisió del ${o.lastVerified.split('-').reverse().join('/')}`
+                  : !c
+                    ? 'no comprovada encara'
+                    : c.result === 'same'
+                      ? `sense canvis detectats (comprovat ${new Date(c.at).toLocaleString('ca-ES')})`
+                      : c.result === 'changed'
+                        ? `LA FONT HA CANVIAT des de la revisió del ${o.lastVerified.split('-').reverse().join('/')}: confirma l'import a l'app del programa`
+                        : `verificació no disponible ara (no s'ha pogut baixar la font); es manté la revisió del ${o.lastVerified.split('-').reverse().join('/')}`;
+                return (
+                  <Text key={o.id} style={{ color: c?.result === 'changed' ? theme.accent : theme.textSoft, fontSize: 10.5, marginTop: 3 }}>
+                    {o.program}: {txt}
+                  </Text>
+                );
+              })}
+              <Text style={{ color: theme.textSoft, fontSize: 9.5, marginTop: 6 }}>
+                Això detecta si la pàgina oficial ha canviat; no llegeix imports nous ni renova la verificació. Si una oferta desada té la font canviada, deixa d'aplicar-se fins que la reconfirmis.
+              </Text>
+            </View>
+          )}
+        </>
+      )}
+
       <Text style={[styles.h2, { color: theme.text }]}>Dades i privacitat</Text>
       <Text style={{ color: theme.textSoft, fontSize: 12, lineHeight: 18 }}>
         Preus: registre oficial del Ministeri d'Indústria (Geoportal de Gasolineres), actualitzat al llarg del dia.{'\n'}
         Mapa: © OpenStreetMap © OpenMapTiles · OpenFreeMap.{'\n'}
         Rutes: OSRM (demo) · Cerca d'adreces: Nominatim (OSM).{'\n\n'}
-        La teva ubicació i les teves rutes es guarden només al mòbil. El que surt del mòbil en cada consulta:\n{"\n"}· Preus: es baixa la província sencera; el servidor del Ministeri no rep la teva posició, com a molt dedueix la província.\n{"\n"}· Mapa: el servidor de tiles veu la zona que estàs mirant (com qualsevol visor de mapes).\n{"\n"}· Cerca d'adreces: el text que escriguis va al geocodificador (Nominatim).\n{"\n"}· Rutes: l'origen i la destinació de la ruta van al servidor de rutes (OSRM) per calcular el traçat.
+        Dades DESADES: ubicació actual, rutes, favorits, descomptes i historial de preus es guarden només al mòbil; no hi ha compte ni servidor propi. L'historial comença el primer dia d'ús: les estadístiques es construeixen amb dades reals recollides per l'app, mai inventades.{'\n\n'}
+        Dades TRANSMESES a serveis externs en cada consulta (peticions puntuals; cada servei pot registrar la petició segons la seva política):{'\n'}
+        · Preus: es baixa la província sencera del registre del Ministeri; el servidor no rep la teva posició exacta, com a molt dedueix la província.{'\n'}
+        · Mapa: el servidor de tiles (OpenFreeMap) veu la zona que mires, com qualsevol visor de mapes.{'\n'}
+        · Cerca d'adreces: el text escrit va a Nominatim (OpenStreetMap).{'\n'}
+        · Rutes: l'origen i la destinació van al servidor de rutes (OSRM) per calcular el traçat.{'\n'}
+        · Comprovació de fonts de descomptes: l'app baixa les pàgines públiques oficials dels programes, sense compte; cada web veu una visita normal (amb la IP de la connexió), sense cap dada teva.
       </Text>
     </ScrollView>
   );
@@ -71,4 +359,7 @@ const styles = StyleSheet.create({
   h1: { fontSize: 22, fontWeight: '800' },
   h2: { fontSize: 14, fontWeight: '700', marginTop: 22 },
   themeCard: { flex: 1, borderRadius: 14, padding: 12 },
+  discRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 12, padding: 10, marginTop: 8 },
+  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 7, fontSize: 12.5 },
+  addBtn: { borderRadius: 10, paddingHorizontal: 14, paddingVertical: 9 },
 });

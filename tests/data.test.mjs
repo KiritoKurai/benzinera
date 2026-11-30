@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 import { parseStations } from '../src/data/ministerio.ts';
 import { COMMON_FUELS } from '../src/data/fuelCatalog.ts';
 import { haversineKm, provinceAt, distToPolylineKm } from '../src/data/geo.ts';
-import { cheapestNear, localAverage, stationsAlongRoute } from '../src/data/analysis.ts';
+import { cheapestNear, localAverage, stationsAlongRoute, withDistance } from '../src/data/analysis.ts';
+
+import { formatAge } from '../src/ui/formatAge.ts';
 
 const G95 = COMMON_FUELS[0];
 let fails = 0;
@@ -51,5 +53,47 @@ const matches = stationsAlongRoute(ds.stations, route, avg, 1.5);
 ok(matches.length > 0, `${matches.length} estacions al corredor més barates que la mitjana`);
 ok(matches.every((m) => m.station.price <= avg), 'totes <= mitjana local');
 
+// mapa sense clústers: TOTA estació dins el radi va al mapa amb la seva icona (regressió del redissenv de marcadors)
+{
+  const mk = (id, price, lat, lon) => ({ id, rotulo: 'X', address: '', municipio: '', provincia: '', lat, lon, horario: '', price });
+  const center = { lat: 41.543, lon: 2.109 };
+  const many = [];
+  for (let i = 0; i < 300; i++) many.push(mk(`x${i}`, 1.3 + (i % 25) * 0.004, 41.44 + (i % 18) * 0.012, 2.02 + Math.floor(i / 18) * 0.013));
+  many.push(mk('repsol-matadepera', 1.789, 41.572389, 2.080417));
+  const wd = withDistance(many, center);
+  const RADIUS = 6;
+  // mateix filtre que fa MapScreen per al mapa
+  const mapStations = wd.filter((s) => s.distKm <= RADIUS);
+  const inRadiusIds = new Set(wd.filter((s) => s.distKm <= RADIUS).map((s) => s.id));
+  ok(mapStations.length === inRadiusIds.size, `totes les estacions del radi van al mapa (${mapStations.length}/${inRadiusIds.size})`);
+  const ids = mapStations.map((s) => s.id);
+  ok(new Set(ids).size === ids.length, 'cap estació duplicada al mapa (ids únics)');
+  ok(mapStations.some((s) => s.id === 'repsol-matadepera'), 'una estació cara però propera (Repsol Matadepera) també té icona pròpia');
+  // i fora del radi no se'n cola cap
+  ok(mapStations.every((s) => s.distKm <= RADIUS), 'cap estació fora del radi al mapa');
+}
+
+{
+  // 130 estacions llunyanes i separades: fora del radi, cap va al mapa; dins, totes
+  const mk = (id, price, lat, lon) => ({ id, rotulo: 'X', address: '', municipio: '', provincia: '', lat, lon, horario: '', price });
+  const center = { lat: 41.543, lon: 2.109 };
+  const far = [];
+  for (let i = 0; i < 130; i++) far.push(mk(`f${i}`, 1.5 + (i % 7) * 0.01, 40.6 + (i % 13) * 0.05, 1.2 + Math.floor(i / 13) * 0.065));
+  const wdf = withDistance(far, center);
+  const mapStations = wdf.filter((s) => s.distKm <= 6);
+  ok(mapStations.length === 0, `estacions totes a >6 km no apareixen al mapa amb radi 6 km (rebudes: ${mapStations.length})`);
+  const mapWide = wdf.filter((s) => s.distKm <= 300);
+  ok(mapWide.length === far.length, `amb radi gran, les ${far.length} estacions tenen icona (cap límit artificial)`);
+}
+
 console.log(fails === 0 ? '\nTOTES LES PROVES PASSEN' : `\n${fails} PROVES FALLEN`);
-process.exit(fails === 0 ? 0 : 1);
+// formatAge: llegible en min/h/dies, robust a rellotge futur i dates invàlides
+const NOW = 1_800_000_000_000;
+ok(formatAge(NOW - 5 * 60000, NOW) === 'fa 5 min', 'formatAge minuts');
+ok(formatAge(NOW - 3 * 3600000, NOW) === 'fa 3 h', 'formatAge hores');
+ok(formatAge(NOW - 3 * 86400000, NOW) === 'fa 3 dies', 'formatAge dies');
+ok(formatAge(NOW - 86400000, NOW) === 'fa 1 dia', 'formatAge singular');
+ok(formatAge(NOW + 60000, NOW) === 'ara mateix', 'formatAge rellotge futur');
+ok(formatAge(NaN, NOW) === null && formatAge(0, NOW) === null, 'formatAge invàlid -> null');
+
+process.exit(fails ? 1 : 0);

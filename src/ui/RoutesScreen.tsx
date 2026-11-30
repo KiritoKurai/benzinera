@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, Pressable, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, TextInput, Pressable, ScrollView, StyleSheet, ActivityIndicator, Linking } from 'react-native';
 import { useStore } from '../state/store';
 import { searchPlace, type GeocodeResult } from '../data/geocode';
 import { routeGeometry } from '../data/routing';
@@ -44,7 +44,7 @@ function EndpointPicker({ theme, label, value, onPick, useGps }: {
   );
 }
 
-export function RoutesScreen({ theme }: { theme: Theme }) {
+export function RoutesScreen({ theme, onShowMap }: { theme: Theme; onShowMap?: () => void }) {
   const { routes, location } = useStore();
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
@@ -69,6 +69,36 @@ export function RoutesScreen({ theme }: { theme: Theme }) {
             <Text style={{ color: theme.textSoft, fontSize: 11.5, marginTop: 2 }}>
               {r.origin.label} → {r.dest.label} · {r.geometry.length > 1 ? 'traçat calculat' : 'pendent de calcular'}
             </Text>
+            <View style={{ flexDirection: 'row', gap: 16, marginTop: 8 }}>
+              <Pressable
+                hitSlop={6}
+                onPress={() => {
+                  // emmarca TOT el traçat (no només l'origen) i salta al mapa
+                  const pts = r.geometry.length > 1 ? r.geometry : [r.origin, r.dest];
+                  const lats = pts.map((p) => p.lat);
+                  const lons = pts.map((p) => p.lon);
+                  const pad = 0.02;
+                  useStore.getState().requestMapFit(
+                    { lat: Math.max(...lats) + pad, lon: Math.max(...lons) + pad },
+                    { lat: Math.min(...lats) - pad, lon: Math.min(...lons) - pad },
+                  );
+                  useStore.getState().setLocation({ lat: r.origin.lat, lon: r.origin.lon }, r.origin.label);
+                  onShowMap?.();
+                }}
+              >
+                <Text style={{ color: theme.accent, fontSize: 12, fontWeight: '700' }}>Veure al mapa</Text>
+              </Pressable>
+              <Pressable
+                hitSlop={6}
+                onPress={() =>
+                  Linking.openURL(
+                    `https://www.google.com/maps/dir/?api=1&origin=${r.origin.lat},${r.origin.lon}&destination=${r.dest.lat},${r.dest.lon}&travelmode=driving`,
+                  ).catch(() => {})
+                }
+              >
+                <Text style={{ color: theme.accent, fontSize: 12, fontWeight: '700' }}>Obre a Google Maps</Text>
+              </Pressable>
+            </View>
           </View>
           <Pressable onPress={() => useStore.getState().removeRoute(r.id)}>
             <Text style={{ color: theme.accent, fontSize: 12, fontWeight: '700' }}>Elimina</Text>

@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
+import { Animated, Easing } from 'react-native';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import type { Theme } from './theme';
 import type { StationWithDist } from '../data/analysis';
@@ -53,3 +54,34 @@ const styles = StyleSheet.create({
   name: { fontSize: 13.5, fontWeight: '700' },
   detail: { fontSize: 11, marginTop: 2 },
 });
+
+/** Filera esquelet amb respiració d'opacitat mentre baixen dades. */
+export function SkeletonRows({ theme, n = 3 }: { theme: Theme; n?: number }) {
+  const o = useRef(new Animated.Value(0.35)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(o, { toValue: 0.8, duration: 650, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(o, { toValue: 0.35, duration: 650, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [o]);
+  return (
+    <View>
+      {Array.from({ length: n }).map((_, i) => (
+        <Animated.View
+          key={i}
+          style={{
+            opacity: o,
+            height: 54,
+            borderRadius: 14,
+            marginTop: 8,
+            backgroundColor: theme.dark ? 'rgba(125,211,252,0.10)' : '#f3e7d3',
+          }}
+        />
+      ))}
+    </View>
+  );
+}

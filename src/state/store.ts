@@ -4,6 +4,9 @@ import type { FuelProduct, LatLon, SavedRoute, Station } from '../data/types';
 import { COMMON_FUELS } from '../data/fuelCatalog';
 import { fetchProvinceStations, type StationDataset } from '../data/ministerio';
 import { distToProvinceKm, provinceAt, type ProvinceShape } from '../data/geo';
+import type { UserDiscount } from '../data/discounts';
+import type { SourceCheck } from '../data/sourceWatch';
+import { recordSnapshot } from '../data/history';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const PROVINCES = require('../assets/provinces.json') as ProvinceShape[];
@@ -17,26 +20,48 @@ interface Settings {
   radiusKm: number;
   corridorKm: number;
   seenPrivacyNote?: boolean;
+  fillLitres: number; // ompliment habitual per als càlculs d'estalvi
+  consumptionL100: number; // consum del vehicle per al cost de desviament
+  themeAuto?: boolean; // tema clar/fosc segons l'hora del dia
+  accentId?: string; // accent personalitzat (ACCENTS de theme.ts)
+  livingBg?: boolean; // fons viu amb llums càlides en moviment
 }
 
 interface AppState {
   settings: Settings;
   routes: SavedRoute[];
+  favorites: string[]; // IDs d'estació
+  discounts: UserDiscount[];
+  mapFit: { ne: { lat: number; lon: number }; sw: { lat: number; lon: number }; tick: number } | null;
+  trip: { geometry: LatLon[]; distanceKm: number; durationMin: number; from: LatLon; to: LatLon; toLabel: string } | null; // trajecte actiu cap a una estació (no es persisteix)
   location: LatLon | null;
   locationLabel: string | null;
+  locationApproximate: boolean;
   datasets: Record<string, StationDataset>; // clau `${prov}:${fuelId}`
+  sourceChecks: Record<string, SourceCheck>; // últim resultat de "Comprova fonts" per oferta
   loading: boolean;
   error: string | null;
   hydrated: boolean;
 
   hydrate: () => Promise<void>;
   setTheme: (t: 'A' | 'B') => void;
+  setThemeAuto: (v: boolean) => void;
+  setAccent: (id: string | undefined) => void;
+  setLivingBg: (v: boolean) => void;
   setFuel: (fuelId: string) => void;
   setRadius: (km: number) => void;
+  requestMapFit: (ne: LatLon, sw: LatLon) => void;
+  setTrip: (t: AppState['trip']) => void;
+  setFill: (litres: number) => void;
+  setConsumption: (l100: number) => void;
   dismissPrivacyNote: () => void;
-  setLocation: (loc: LatLon, label?: string) => void;
+  setLocation: (loc: LatLon, label?: string, approximate?: boolean) => void;
   addRoute: (r: SavedRoute) => void;
   removeRoute: (id: string) => void;
+  toggleFavorite: (stationId: string) => void;
+  addDiscount: (d: UserDiscount) => void;
+  removeDiscount: (id: string) => void;
+  setSourceCheck: (c: SourceCheck) => void;
   refresh: () => Promise<void>;
 }
 
@@ -56,19 +81,28 @@ export function provincesFor(loc: LatLon): string[] {
   return [...codes];
 }
 
-const PERSIST_KEY = 'benzinera:v1';
+const PERSIST_KEY = 'benzinera:v2';
 
 async function persist(get: () => AppState) {
-  const { settings, routes } = get();
-  await AsyncStorage.setItem(PERSIST_KEY, JSON.stringify({ settings, routes })).catch(() => {});
+  const { settings, routes, favorites, discounts, sourceChecks, datasets } = get();
+  // Datasets recents persistits: l'app obre amb preus encara que no hi hagi connexió.
+  // Només els no caducats per no inflar l'emmagatzematge.
+  const fresh = Object.fromEntries(Object.entries(datasets).filter(([, d]) => Date.now() - d.fetchedAt < DATASET_TTL_MS));
+  await AsyncStorage.setItem(PERSIST_KEY, JSON.stringify({ settings, routes, favorites, discounts, sourceChecks, datasets: fresh })).catch(() => {});
 }
 
 export const useStore = create<AppState>((set, get) => ({
-  settings: { themeId: 'A', fuelId: '1', radiusKm: 25, corridorKm: 1.5 },
+  settings: { themeId: 'A', fuelId: '1', radiusKm: 25, corridorKm: 1.5, fillLitres: 40, consumptionL100: 7 },
   routes: [],
+  favorites: [],
+  discounts: [],
   location: null,
   locationLabel: null,
+  locationApproximate: false,
   datasets: {},
+  sourceChecks: {},
+  mapFit: null,
+  trip: null,
   loading: false,
   error: null,
   hydrated: false,
@@ -78,18 +112,54 @@ export const useStore = create<AppState>((set, get) => ({
       const raw = await AsyncStorage.getItem(PERSIST_KEY);
       if (raw) {
         const p = JSON.parse(raw);
-        set({ settings: { ...get().settings, ...p.settings }, routes: p.routes ?? [] });
+        set({
+          settings: { ...get().settings, ...p.settings },
+          routes: p.routes ?? [],
+          favorites: p.favorites ?? [],
+          discounts: p.discounts ?? [],
+          sourceChecks: p.sourceChecks ?? {},
+          // Datasets antics sense idMunicipio (camp afegit per a l'històric oficial) es CONSERVEN:
+          // els preus segueixen sent servibles offline; la fitxa marca l'històric com a no disponible
+          // fins a la propera baixada fresca (fetchOfficialHistory retorna 'legacy').
+          datasets: (p.datasets ?? {}) as Record<string, StationDataset>,
+        });
       }
     } catch {}
     set({ hydrated: true });
   },
 
   setTheme: (themeId) => {
-    set({ settings: { ...get().settings, themeId } });
+    set({ settings: { ...get().settings, themeId, themeAuto: false } });
     persist(get);
+  },
+  setThemeAuto: (v) => {
+    set({ settings: { ...get().settings, themeAuto: v } });
+    persist(get);
+  },
+  setAccent: (id) => {
+    set({ settings: { ...get().settings, accentId: id } });
+    persist(get);
+  },
+  setLivingBg: (v) => {
+    set({ settings: { ...get().settings, livingBg: v } });
+    persist(get);
+  },
+  requestMapFit: (ne: LatLon, sw: LatLon) => {
+    set({ mapFit: { ne, sw, tick: Date.now() } });
+  },
+  setTrip: (t) => {
+    set({ trip: t });
   },
   setRadius: (radiusKm) => {
     set({ settings: { ...get().settings, radiusKm } });
+    persist(get);
+  },
+  setFill: (fillLitres) => {
+    set({ settings: { ...get().settings, fillLitres } });
+    persist(get);
+  },
+  setConsumption: (consumptionL100) => {
+    set({ settings: { ...get().settings, consumptionL100 } });
     persist(get);
   },
   dismissPrivacyNote: () => {
@@ -101,8 +171,8 @@ export const useStore = create<AppState>((set, get) => ({
     persist(get);
     get().refresh();
   },
-  setLocation: (location, label) => {
-    set({ location, locationLabel: label ?? null });
+  setLocation: (location, label, approximate) => {
+    set({ location, locationLabel: label ?? null, locationApproximate: approximate ?? false });
     get().refresh();
   },
   addRoute: (r) => {
@@ -111,6 +181,26 @@ export const useStore = create<AppState>((set, get) => ({
   },
   removeRoute: (id) => {
     set({ routes: get().routes.filter((r) => r.id !== id) });
+    persist(get);
+  },
+  toggleFavorite: (stationId) => {
+    const f = get().favorites;
+    set({ favorites: f.includes(stationId) ? f.filter((x) => x !== stationId) : [...f, stationId] });
+    persist(get);
+  },
+  addDiscount: (d) => {
+    // afegir/reafegir un programa reconfirma l'import: neteja un eventual avís de font canviada
+    const checks = { ...get().sourceChecks };
+    for (const [k, c] of Object.entries(checks)) if (c.program === d.program && c.result === 'changed') delete checks[k];
+    set({ discounts: [...get().discounts, d], sourceChecks: checks });
+    persist(get);
+  },
+  setSourceCheck: (c) => {
+    set({ sourceChecks: { ...get().sourceChecks, [c.offerId]: c } });
+    persist(get);
+  },
+  removeDiscount: (id) => {
+    set({ discounts: get().discounts.filter((d) => d.id !== id) });
     persist(get);
   },
 
@@ -134,10 +224,21 @@ export const useStore = create<AppState>((set, get) => ({
       const next = { ...get().datasets };
       missing.forEach((p, i) => {
         next[`${p}:${fuel.id}`] = results[i];
+        // historial local de preus (només al mòbil): base de les estadístiques
+        recordSnapshot(results[i].stations, fuel.id, results[i].fetchedAt);
       });
       set({ datasets: next, loading: false });
+      persist(get);
     } catch (e) {
-      set({ loading: false, error: 'No s\'han pogut baixar els preus. Comprova la connexió.' });
+      // Si hi ha dades guardades per a aquesta consulta, l'error és "offline amb cache":
+      // la UI mostra un bàner explícit amb l'antiguitat real de baixada i la data del Ministeri.
+      const hasCached = missing.some((p) => get().datasets[`${p}:${fuel.id}`]);
+      set({
+        loading: false,
+        error: hasCached
+          ? 'Sense connexió: mostrant preus guardats.'
+          : 'No s\'han pogut baixar els preus. Comprova la connexió.',
+      });
     }
   },
 }));
@@ -155,4 +256,16 @@ export function datasetTimeFor(datasets: Record<string, StationDataset>, fuelId:
     .map(([, d]) => d.datasetTime)
     .filter(Boolean);
   return times[0] ?? null;
+}
+
+/** Descomptes que entren al càlcul: fora els de programa amb font CANVIADA des de la revisió
+ *  (l'usuari ha de reconfirmar l'import reafegint-lo). Els imports personals es mantenen com a personals. */
+export function activeDiscounts(discounts: UserDiscount[], sourceChecks: Record<string, SourceCheck>): UserDiscount[] {
+  const changedPrograms = new Set(Object.values(sourceChecks).filter((c) => c.result === 'changed').map((c) => c.program));
+  return discounts.filter((d) => d.personal || !changedPrograms.has(d.program));
+}
+
+/** Programes amb font canviada (per a avisos a la UI). */
+export function changedPrograms(sourceChecks: Record<string, SourceCheck>): Set<string> {
+  return new Set(Object.values(sourceChecks).filter((c) => c.result === 'changed').map((c) => c.program));
 }

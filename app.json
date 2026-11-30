@@ -11,16 +11,21 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
+        "backgroundColor": "#FDF6E9",
+        "foregroundImage": "./assets/adaptive-icon.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
       "package": "cat.kiritokurai.benzinera",
       "permissions": [
         "ACCESS_COARSE_LOCATION",
-        "ACCESS_FINE_LOCATION"
+        "ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
       ]
     },
     "web": {
@@ -34,6 +39,18 @@
           "locationWhenInUsePermission": "Benzinera necessita la teva ubicació per mostrar les gasolineres properes amb els preus actuals."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "947eeb28-976f-401f-9089-4cd3995b2c53"
+      }
+    },
+    "owner": "kiritokurai",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/947eeb28-976f-401f-9089-4cd3995b2c53"
+    }
   }
 }

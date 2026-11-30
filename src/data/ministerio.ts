@@ -40,6 +40,7 @@ export function parseStations(raw: unknown, fuel: FuelProduct): StationDataset {
       address: String(s['Dirección'] ?? '').trim(),
       municipio: String(s['Municipio'] ?? '').trim(),
       provincia: String(s['Provincia'] ?? '').trim(),
+      idMunicipio: String(s['IDMunicipio'] ?? '').trim(),
       lat, lon,
       horario: String(s['Horario'] ?? '').trim(),
       price,
@@ -64,4 +65,80 @@ export interface ProductInfo { IDProducto: string; NombreProducto: string; Nombr
 
 export async function fetchAllProducts(): Promise<ProductInfo[]> {
   return (await fetchJson(`${BASE}/Listados/ProductosPetroliferos/`)) as ProductInfo[];
+}
+
+// ---- Històric oficial diari (preu vigent a les 23:59 de cada dia, font: Ministeri) ----
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+export interface OfficialPoint { label: string; day: string; price: number } // label "dd/mm", day "dd/mm/yyyy"
+
+const HIST_KEY = 'benzinera:histOficial:v2';
+let histCache: Record<string, number | null> | null = null;
+
+async function loadHist(): Promise<Record<string, number | null>> {
+  if (histCache) return histCache;
+  try {
+    const raw = await AsyncStorage.getItem(HIST_KEY);
+    histCache = raw ? JSON.parse(raw) : {};
+  } catch {
+    histCache = {};
+  }
+  if (Object.keys(histCache!).length > 6000) histCache = {}; // sostre: es torna a omplir sol
+  return histCache!;
+}
+
+function saveHist(): void {
+  if (histCache) AsyncStorage.setItem(HIST_KEY, JSON.stringify(histCache)).catch(() => {});
+}
+
+/**
+ * Sèrie oficial diària d'una estació per a un combustible (últims `days` dies TANCATS; avui no compta).
+ * null si no es pot obtenir res (xarxa); llista possiblement curta si l'estació no va reportar algun dia.
+ */
+// 'legacy' = dataset desat d'abans d'existir idMunicipio: els preus segueixen sent vàlids,
+// però l'històric oficial no es pot demanar fins a la propera baixada fresca.
+export async function fetchOfficialHistory(station: Station, fuel: FuelProduct, days = 14): Promise<OfficialPoint[] | null | 'legacy'> {
+  if (!station.idMunicipio) return 'legacy';
+  const cache = await loadHist();
+  const now = new Date();
+  const dayList: { day: string; label: string; url: string; key: string }[] = [];
+  for (let i = days; i >= 1; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yyyy = d.getFullYear();
+    dayList.push({
+      day: `${dd}/${mm}/${yyyy}`,
+      label: `${dd}/${mm}`,
+      // La clau inclou station.id: dues estacions del MATEIX municipi tenen sèries diferents.
+      key: `${station.id}|${station.idMunicipio}|${fuel.id}|${dd}/${mm}/${yyyy}`,
+      url: `${BASE}/EstacionesTerrestresHist/FiltroMunicipioProducto/${dd}-${mm}-${yyyy}/${station.idMunicipio}/${fuel.id}`,
+    });
+  }
+  let anyError = false;
+  const missing = dayList.filter((d) => !(d.key in cache));
+  for (let i = 0; i < missing.length; i += 3) {
+    await Promise.all(
+      missing.slice(i, i + 3).map(async (d) => {
+        try {
+          const raw = await fetchJson(d.url);
+          const list = (raw as { ListaEESSPrecio?: Record<string, unknown>[] })?.ListaEESSPrecio ?? [];
+          const row = list.find((s) => String(s['IDEESS']) === station.id);
+          // null cachejat = l'estació no va reportar preu aquell dia (dada, no error)
+          cache[d.key] = row ? parsePrice(row[fuel.priceField]) ?? parsePrice(row['PrecioProducto']) : null;
+        } catch {
+          anyError = true; // error de xarxa: no es cacheja, es reintentarà
+        }
+      }),
+    );
+  }
+  saveHist();
+  const out: OfficialPoint[] = [];
+  for (const d of dayList) {
+    const p = cache[d.key];
+    if (p != null) out.push({ label: d.label, day: d.day, price: p });
+  }
+  if (out.length === 0 && anyError) return null;
+  return out;
 }

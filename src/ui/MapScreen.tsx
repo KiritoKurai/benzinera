@@ -1,42 +1,218 @@
-import React, { useMemo, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, Pressable, TextInput, ActivityIndicator, Linking, Platform } from 'react-native';
-import { useStore, stationsFor, currentFuel, datasetTimeFor } from '../state/store';
-import { cheapestNear, declutter, localAverage, stationsAlongRoute, withDistance, type StationWithDist } from '../data/analysis';
+import React, { useMemo, useRef, useState } from 'react';
+import { View, Text, ScrollView, StyleSheet, Pressable, TextInput, ActivityIndicator, Linking, PanResponder, LayoutAnimation, Platform, UIManager , Vibration, Dimensions } from 'react-native';
+import { useStore, stationsFor, currentFuel, datasetTimeFor, activeDiscounts } from '../state/store';
+import { localAverage, stationsAlongRoute, withDistance } from '../data/analysis';
+import { applyDiscountsAll, applyDiscounts, type PricedStation } from '../data/discounts';
+import { bestStops } from '../data/suggestions';
 import { COMMON_FUELS } from '../data/fuelCatalog';
 import { searchPlace } from '../data/geocode';
+import { getDevicePosition } from './useLocation';
+import { haversineKm } from '../data/geo';
 import { PriceMap } from './PriceMap';
-import { Chip, StationCard, titleCase } from './components';
+import { FadeInView, PressScale, Pulse } from './motion';
+
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
+const sheetSpring = LayoutAnimation.create(260, LayoutAnimation.Types.spring, LayoutAnimation.Properties.scaleXY);
+
+// Haptics només en natiu; a la web no hi ha mòdul
+function hapticTap() {
+  if (Platform.OS === 'web') return;
+  try {
+    Vibration.vibrate(10);
+  } catch {}
+}
+import { Chip, titleCase, SkeletonRows } from './components';
+import { StationDetail } from './StationDetail';
+import { formatAge } from './formatAge';
+import { NAV_CLEARANCE } from './BottomNav';
 import type { Theme } from './theme';
 
-const NEAR_KM = 8; // radi de la targeta "a prop teu"
+const NEAR_KM = 8; // radi del rànquing "a prop teu"
 
-export function MapScreen({ theme }: { theme: Theme }) {
-  const { location, locationLabel, settings, routes, loading, error, datasets } = useStore();
+function fmt(n: number, dec = 3): string {
+  return n.toFixed(dec).replace('.', ',');
+}
+
+/** Lupa dibuixada amb vistes (sense emoji: a Android alguns glifs no existeixen). */
+function Magnifier({ color }: { color: string }) {
+  return (
+    <View style={{ width: 13, height: 13 }}>
+      <View style={{ width: 9, height: 9, borderRadius: 5, borderWidth: 1.6, borderColor: color }} />
+      <View
+        style={{
+          position: 'absolute',
+          right: 0.5,
+          bottom: 0.5,
+          width: 1.8,
+          height: 5.5,
+          borderRadius: 1,
+          backgroundColor: color,
+          transform: [{ rotate: '-45deg' }],
+        }}
+      />
+    </View>
+  );
+}
+
+function Kpi({ theme, label, value, sub, valueColor, delay = 0 }: { theme: Theme; label: string; value: string; sub: string; valueColor?: string; delay?: number }) {
+  return (
+    <FadeInView delay={delay} style={{ flex: 1 }}>
+      <View
+        style={[
+          styles.kpi,
+          {
+            backgroundColor: theme.dark ? 'rgba(56,189,248,0.07)' : 'rgba(226,99,60,0.06)',
+            borderColor: theme.cardBorder,
+          },
+        ]}
+      >
+        <Text style={[styles.kpiLabel, { color: theme.textSoft }]} numberOfLines={1}>
+          {label}
+        </Text>
+        <Text style={[styles.kpiValue, { color: valueColor ?? theme.text }]} numberOfLines={1}>
+          {value}
+        </Text>
+        <Text style={[styles.kpiSub, { color: theme.textSoft }]} numberOfLines={2}>
+          {sub}
+        </Text>
+      </View>
+    </FadeInView>
+  );
+}
+
+function RankRow({
+  theme,
+  rank,
+  s,
+  onPress,
+}: {
+  theme: Theme;
+  rank: number;
+  s: PricedStation & { distKm: number };
+  onPress: () => void;
+}) {
+  const first = rank === 1;
+  const saldoColor = theme.dark ? '#7dd3fc' : '#b3641f';
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[
+        styles.row,
+        {
+          backgroundColor: first ? (theme.dark ? 'rgba(94,234,212,0.08)' : 'rgba(226,99,60,0.08)') : theme.dark ? 'rgba(19,41,63,0.55)' : 'rgba(246,239,227,0.8)',
+          borderColor: first ? theme.accent : theme.cardBorder,
+          borderWidth: first ? 1.6 : 1,
+        },
+      ]}
+    >
+      <Text style={[styles.rank, { color: first ? theme.accent : theme.textSoft }]}>{rank}</Text>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.rowName, { color: theme.text }]} numberOfLines={1}>
+          {titleCase(s.rotulo)} · {titleCase(s.municipio)}
+        </Text>
+        <Text style={[styles.rowDetail, { color: theme.textSoft }]} numberOfLines={1}>
+          {s.distKm.toFixed(1).replace('.', ',')} km · {s.address ? titleCase(s.address) : s.horario || 'adreça no disponible'}
+          {s.saldoCts > 0 && <Text style={{ color: saldoColor }}>{' · '}+{s.saldoCts} c/l saldo</Text>}
+        </Text>
+      </View>
+      <View style={{ alignItems: 'flex-end' }}>
+        <Text style={[styles.rowPrice, { color: theme.accent }]}>{fmt(s.effectivePrice)} €</Text>
+        {s.instantCts > 0 && (
+          <Text style={[styles.rowOld, { color: theme.textSoft }]}>{fmt(s.basePrice)}</Text>
+        )}
+      </View>
+    </Pressable>
+  );
+}
+
+export function MapScreen({ theme, onShowList }: { theme: Theme; onShowList?: () => void }) {
+  const { location, locationLabel, locationApproximate, settings, routes, loading, error, datasets, discounts, sourceChecks } = useStore();
+  const active = useMemo(() => activeDiscounts(discounts, sourceChecks), [discounts, sourceChecks]);
   const fuel = currentFuel(settings);
   const stations = useMemo(() => stationsFor(datasets, fuel.id), [datasets, fuel.id]);
   const dsTime = useMemo(() => datasetTimeFor(datasets, fuel.id), [datasets, fuel.id]);
+  const fetchedAt = useMemo(() => {
+    const times = Object.entries(datasets)
+      .filter(([k]) => k.endsWith(`:${fuel.id}`))
+      .map(([, d]) => d.fetchedAt);
+    return times.length ? Math.max(...times) : null;
+  }, [datasets, fuel.id]);
   const [manual, setManual] = useState('');
   const [searching, setSearching] = useState(false);
-  const [selected, setSelected] = useState<StationWithDist | null>(null);
+  const [selected, setSelected] = useState<PricedStation | null>(null);
+  const [followTick, setFollowTick] = useState(0);
+  const [centering, setCentering] = useState(false);
+  const [locateError, setLocateError] = useState(false);
+  type SheetMode = 'collapsed' | 'peek' | 'full';
+  const [sheetMode, setSheetMode] = useState<SheetMode>('peek');
+  const [sheetH, setSheetH] = useState(470);
+  const [sheetTop, setSheetTop] = useState<number | null>(null);
+  const sheetRef = useRef<React.ComponentRef<typeof View>>(null);
+  const winH = Dimensions.get('window').height;
+  // Arrossega la barra: avall = més mapa, amunt = més informació (amb estats de snap)
+  const sheetPan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > 8 && Math.abs(g.dy) > Math.abs(g.dx),
+      onPanResponderRelease: (_, g) => {
+        if (g.dy < -50) {
+          LayoutAnimation.configureNext(sheetSpring);
+          hapticTap();
+          setSheetMode((cur) => (cur === 'collapsed' ? 'peek' : 'full'));
+        } else if (g.dy > 50) {
+          LayoutAnimation.configureNext(sheetSpring);
+          hapticTap();
+          setSheetMode((cur) => (cur === 'full' ? 'peek' : 'collapsed'));
+        }
+      },
+    }),
+  ).current;
+  const mapFit = useStore((s) => s.mapFit);
+  const trip = useStore((s) => s.trip);
 
   const analysis = useMemo(() => {
     if (!location || stations.length === 0) return null;
-    const near = cheapestNear(stations, location, NEAR_KM, 10);
-    const avg = localAverage(stations, location, 8);
+    const pricedD = applyDiscountsAll(withDistance(stations, location), active) as (PricedStation & { distKm: number })[];
+    const near = [...pricedD].filter((s) => s.distKm <= NEAR_KM).sort((a, b) => a.effectivePrice - b.effectivePrice).slice(0, 10);
+    const avg = localAverage(stations, location, NEAR_KM);
     const cheapest = near[0] ?? null;
-    const cheapIds = new Set(near.filter((s) => s.price <= (cheapest?.price ?? 0) + 0.05).map((s) => s.id));
+    const cheapIds = new Set(near.filter((s) => s.effectivePrice <= (cheapest?.effectivePrice ?? 0) + 0.05).map((s) => s.id));
     const routeMatches = routes.flatMap((r) => stationsAlongRoute(stations, r, avg, settings.corridorKm));
-    const inRadius = withDistance(stations, location).filter((s) => s.distKm <= settings.radiusKm);
-    const mapStations = declutter(inRadius, 0.6, 50);
-    const wider = inRadius.sort((a, b) => a.price - b.price)[0] ?? null;
-    return { near, avg, cheapest, cheapIds, routeMatches, mapStations, wider };
-  }, [location, stations, settings.radiusKm, settings.corridorKm, routes]);
+    const inRadius = pricedD.filter((s) => s.distKm <= settings.radiusKm);
+    // TOTES les estacions del radi van al mapa com a icones individuals a la seva coordenada
+    // (sense clústers ni límit; el motor del mapa només amaga TEXTOS de preu que xoquen).
+    // El mapa mostra el preu EFECTIU si hi ha descomptes actius.
+    const mapStations = inRadius.map((s) => ({ ...s, price: active.length ? s.effectivePrice : s.price }));
+    const wider = [...inRadius].sort((a, b) => a.effectivePrice - b.effectivePrice)[0] ?? null;
+    const discounted = inRadius
+      .filter((s) => s.applied.length > 0)
+      .sort((a, b) => a.effectivePrice - b.effectivePrice)[0] ?? null;
+    const suggestions = bestStops(pricedD, location, routes, avg, {
+      fillLitres: settings.fillLitres,
+      corridorKm: settings.corridorKm,
+    });
+    return { near, avg, cheapest, cheapIds, routeMatches, mapStations, wider, discounted, suggestions };
+  }, [location, stations, active, settings.radiusKm, settings.corridorKm, settings.fillLitres, routes]);
 
-  const saving = analysis?.avg != null && analysis.cheapest ? analysis.avg - analysis.cheapest.price : null;
+  const saving = analysis?.avg != null && analysis.cheapest ? analysis.avg - analysis.cheapest.effectivePrice : null;
+  const fillLitres = useStore((st) => st.settings.fillLitres);
+  const savingPerFill = saving !== null && saving > 0 ? saving * fillLitres : null;
   const widerBetter =
-    analysis?.wider && analysis.cheapest && analysis.wider.id !== analysis.cheapest.id && analysis.wider.price < analysis.cheapest.price - 0.001
+    analysis?.wider && analysis.cheapest && analysis.wider.id !== analysis.cheapest.id && analysis.wider.effectivePrice < analysis.cheapest.effectivePrice - 0.001
       ? analysis.wider
       : null;
+
+  const doSearch = async () => {
+    if (!manual.trim()) return;
+    setSearching(true);
+    try {
+      const r = await searchPlace(manual);
+      if (r[0]) useStore.getState().setLocation({ lat: r[0].lat, lon: r[0].lon }, r[0].label.split(',')[0]);
+    } finally {
+      setSearching(false);
+    }
+  };
 
   if (!location) {
     return (
@@ -51,15 +227,7 @@ export function MapScreen({ theme }: { theme: Theme }) {
           placeholderTextColor={theme.textSoft}
           value={manual}
           onChangeText={setManual}
-          onSubmitEditing={async () => {
-            setSearching(true);
-            try {
-              const r = await searchPlace(manual);
-              if (r[0]) useStore.getState().setLocation({ lat: r[0].lat, lon: r[0].lon }, r[0].label.split(',')[0]);
-            } finally {
-              setSearching(false);
-            }
-          }}
+          onSubmitEditing={doSearch}
         />
         {searching && <ActivityIndicator color={theme.accent} />}
         {error && <Text style={{ color: theme.accent, marginTop: 8 }}>{error}</Text>}
@@ -67,24 +235,83 @@ export function MapScreen({ theme }: { theme: Theme }) {
     );
   }
 
+  const age = fetchedAt ? formatAge(fetchedAt) : null;
+  const offlineCached = !!error && age !== null;
+  // "baixats fa N min" = hora de BAIXADA al mòbil; la data de generació del Ministeri surt al bàner offline.
+  const subline = `${locationApproximate ? 'Zona aproximada' : (locationLabel ? titleCase(locationLabel) : 'La teva zona')} · ${fuel.short} · ${
+    loading ? 'actualitzant…' : age !== null ? `baixats ${age}` : 'sense dades'
+  }`;
+
+  const top3 = analysis?.near.slice(0, 3) ?? [];
+  const dk = analysis?.discounted ?? null;
+  const dkProgram = dk?.applied[0]?.program?.replace(/\s*\(.*\)\s*/g, '') ?? null;
+
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg }}>
       <PriceMap
         theme={theme}
         center={location}
-        stations={analysis?.mapStations ?? []}
+        stations={trip ? [] : (analysis?.mapStations ?? [])}
         cheapestIds={analysis?.cheapIds ?? new Set()}
-        routes={routes}
-        onSelectStation={(s) => {
-          const d = location ? withDistance([s], location)[0] : { ...s, distKm: 0 };
-          setSelected(d);
-        }}
+        routes={trip ? [] : routes}
+        trip={trip}
+        sheetMode={sheetMode}
+        followTick={followTick}
+        fitRequest={mapFit}
+        onSelectStation={(s) => setSelected(applyDiscounts(s, active))}
       />
-      <View style={styles.top} pointerEvents="box-none">
+      <Pressable
+        accessibilityLabel="Centra el mapa a la meva posició"
+        style={[styles.recenter, { bottom: (trip ? 96 : (sheetTop !== null ? winH - sheetTop : sheetH) + 14), backgroundColor: theme.card, borderColor: theme.cardBorder, opacity: centering ? 0.5 : 1 }]}
+        disabled={centering}
+        onPress={async () => {
+          setCentering(true);
+          setLocateError(false);
+          try {
+            const fresh = await getDevicePosition();
+            if (fresh) {
+              useStore.getState().setLocation(fresh);
+              setFollowTick((t) => t + 1);
+            } else {
+              // Sense fix nou NO recentrem: evitem el salt a una posició vella.
+              setLocateError(true);
+              setTimeout(() => setLocateError(false), 4000);
+            }
+          } finally {
+            setCentering(false);
+          }
+        }}
+      >
+        <Text style={{ fontSize: 17, color: theme.accent }}>◎</Text>
+      </Pressable>
+      {locateError && (
+        <View style={[styles.locateErr, { bottom: (trip ? 96 : (sheetTop !== null ? winH - sheetTop : sheetH) + 14) + 44, backgroundColor: theme.card, borderColor: theme.warn }]}>
+          <Text style={{ fontSize: 12, color: theme.text }}>No he pogut obtenir la teva posició</Text>
+        </View>
+      )}
+      <View style={[styles.top, { backgroundColor: theme.bg }]} pointerEvents="box-none">
         <Text style={[styles.brand, { color: theme.text }]}>Benzinera</Text>
-        <Text style={[styles.subl, { color: theme.dark ? '#7dd3fc' : '#a5714d' }]}>
-          {locationLabel ? titleCase(locationLabel) : 'La teva zona'} · ara{loading ? ' · actualitzant…' : ''}
-        </Text>
+        <Text style={[styles.subl, { color: theme.dark ? '#7dd3fc' : '#a5714d' }]}>{subline}</Text>
+        {offlineCached && (
+          <View style={{ marginTop: 6, backgroundColor: theme.dark ? '#3d2c10' : '#fdf0d5', borderColor: theme.warn, borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 }}>
+            <Text style={{ color: theme.warn, fontSize: 11, fontWeight: '700' }}>
+              {`Sense connexió. Preus baixats ${age}${dsTime ? ` · dades del Ministeri: ${dsTime.slice(0, -3)}` : ''}.`}
+            </Text>
+          </View>
+        )}
+        <View style={[styles.search, { backgroundColor: theme.dark ? 'rgba(13,33,51,0.95)' : theme.card, borderColor: theme.cardBorder }]}>
+          <Magnifier color={theme.textSoft} />
+          <TextInput
+            style={[styles.searchInput, { color: theme.text }]}
+            placeholder="Cerca municipi o adreça…"
+            placeholderTextColor={theme.textSoft}
+            value={manual}
+            onChangeText={setManual}
+            onSubmitEditing={doSearch}
+            returnKeyType="search"
+          />
+          {searching && <ActivityIndicator size="small" color={theme.accent} />}
+        </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
           {COMMON_FUELS.map((f) => (
             <Chip key={f.id} theme={theme} label={f.short} on={f.id === fuel.id} onPress={() => useStore.getState().setFuel(f.id)} />
@@ -92,90 +319,331 @@ export function MapScreen({ theme }: { theme: Theme }) {
         </ScrollView>
       </View>
 
-      <View style={[styles.sheet, { backgroundColor: theme.dark ? 'rgba(8,20,34,0.985)' : theme.card, borderColor: theme.cardBorder }]}>
-        {selected ? (
-          <>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Text style={[styles.sheetTitle, { color: theme.text }]}>{titleCase(selected.rotulo)}</Text>
-              <Pressable onPress={() => setSelected(null)}><Text style={{ color: theme.textSoft, fontWeight: '700' }}>✕</Text></Pressable>
-            </View>
-            <StationCard theme={theme} s={selected} saving={analysis?.avg != null ? analysis.avg - selected.price : null} />
-            <Text style={{ color: theme.textSoft, fontSize: 11.5, marginTop: 8 }} numberOfLines={2}>
-              {titleCase(selected.address)} · {titleCase(selected.municipio)}
+
+      {trip ? (
+        <View style={[styles.tripPanel, { backgroundColor: theme.dark ? '#0b1a2b' : theme.card, borderColor: theme.accent }]}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={{ color: theme.text, fontWeight: '800', fontSize: 15 }} numberOfLines={1}>
+              {trip.toLabel}
             </Text>
-            <Pressable
-              style={[styles.dirBtn, { borderColor: theme.accent }]}
-              onPress={() => {
-                const url = Platform.OS === 'android'
-                  ? `google.navigation:q=${selected.lat},${selected.lon}`
-                  : `https://www.google.com/maps/dir/?api=1&destination=${selected.lat},${selected.lon}`;
-                Linking.openURL(url).catch(() => {});
-              }}
-            >
-              <Text style={{ color: theme.accent, fontWeight: '700', fontSize: 13 }}>Com arribar-hi</Text>
-            </Pressable>
-          </>
-        ) : (
-          <>
-            <Text style={[styles.sheetTitle, { color: theme.text }]}>La més barata a prop teu (fins a {NEAR_KM} km)</Text>
-            {analysis?.cheapest ? (
-              <StationCard theme={theme} s={analysis.cheapest} saving={saving} />
-            ) : (
-              <Text style={{ color: theme.textSoft, marginTop: 8 }}>
-                {loading ? 'Baixant preus oficials…' : error ?? 'No hi ha estacions amb preu per a aquest combustible en aquesta zona.'}
-              </Text>
+            <Text style={{ color: theme.accent, fontWeight: '800', fontSize: 13 }}>
+              {trip.distanceKm.toFixed(1).replace('.', ',')} km · ~{Math.round(trip.durationMin)} min
+              <Text style={{ color: theme.textSoft, fontWeight: '600', fontSize: 10 }}>  estimació sense trànsit en directe</Text>
+            </Text>
+          </View>
+          <Pressable
+            style={[styles.tripBtn, { backgroundColor: theme.accent }]}
+            onPress={() => {
+              const url = `https://www.google.com/maps/dir/?api=1&origin=${trip.from.lat},${trip.from.lon}&destination=${trip.to.lat},${trip.to.lon}&travelmode=driving`;
+              Linking.openURL(url).catch(() => {});
+            }}
+          >
+            <Text style={{ color: '#06222e', fontWeight: '800', fontSize: 12 }}>Guia'm</Text>
+          </Pressable>
+          <Pressable style={[styles.tripBtn, { borderWidth: 1, borderColor: theme.cardBorder }]} onPress={() => useStore.getState().setTrip(null)}>
+            <Text style={{ color: theme.textSoft, fontWeight: '700', fontSize: 12 }}>Tanca</Text>
+          </Pressable>
+        </View>
+      ) : (
+      <View
+        style={[
+          styles.sheet,
+          sheetMode === 'full' && { maxHeight: '76%' },
+          sheetMode === 'collapsed' && { maxHeight: undefined },
+          { backgroundColor: theme.dark ? '#0b1a2b' : theme.card, borderColor: theme.cardBorder },
+        ]}
+        ref={sheetRef}
+        onLayout={(e) => {
+          setSheetH(Math.round(e.nativeEvent.layout.height));
+          // El botó de recentrar s'ancora a la part superior REAL del full (pot créixer en async: fitxa amb gràfic)
+          (sheetRef.current as unknown as { measureInWindow?: (cb: (x: number, y: number) => void) => void })?.measureInWindow?.((_x, y) =>
+            setSheetTop(Math.round(y)),
+          );
+        }}
+      >
+        <View {...sheetPan.panHandlers}>
+          <Pressable
+            onPress={() => {
+              LayoutAnimation.configureNext(sheetSpring);
+              hapticTap();
+              setSheetMode((cur) => (cur === 'collapsed' ? 'peek' : 'collapsed'));
+            }}
+            hitSlop={8}
+            accessibilityLabel={sheetMode === 'collapsed' ? 'Desplega el resum' : 'Replega el resum'}
+          >
+            <View style={[styles.grab, { backgroundColor: theme.cardBorder, alignSelf: 'center' }]} />
+            {sheetMode === 'collapsed' && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 2 }}>
+                <Text style={{ color: theme.textSoft, fontSize: 12, fontWeight: '700', flex: 1 }} numberOfLines={1}>
+                  {analysis?.cheapest ? (
+                    <>
+                      La més barata: <Text style={{ color: theme.accent, fontWeight: '800' }}>{fmt(analysis.cheapest.effectivePrice)} €</Text>
+                      {` · ${titleCase(analysis.cheapest.rotulo)} · ${analysis.cheapest.distKm.toFixed(1).replace('.', ',')} km`}
+                    </>
+                  ) : loading ? (
+                    'Baixant preus…'
+                  ) : (
+                    'Sense dades encara'
+                  )}
+                </Text>
+                <Text style={{ color: theme.accent, fontSize: 11, fontWeight: '800' }}>Desplega ▲</Text>
+              </View>
             )}
-            {analysis && analysis.near.length > 1 && (
-              <View style={{ marginTop: 6 }}>
-                {analysis.near.slice(1, 3).map((s) => (
-                  <Pressable key={s.id} onPress={() => setSelected(s)}>
-                    <Text style={{ color: theme.textSoft, fontSize: 12, marginTop: 3 }}>
-                      {titleCase(s.rotulo)} · {s.price.toFixed(3).replace('.', ',')} € · {s.distKm.toFixed(1).replace('.', ',')} km
+          </Pressable>
+        </View>
+        {sheetMode !== 'collapsed' && (
+          selected ? (
+          <StationDetail
+            theme={theme}
+            s={selected}
+            distKm={haversineKm(location, selected)}
+            onClose={() => setSelected(null)}
+          />
+        ) : sheetMode === 'peek' ? (
+          <View style={{ flexShrink: 1 }}>
+            {analysis?.cheapest ? (
+              <View
+                style={[
+                  styles.hero,
+                  {
+                    borderColor: theme.dark ? 'rgba(56,189,248,0.3)' : 'rgba(201,79,43,0.25)',
+                    backgroundColor: theme.dark ? 'rgba(14,165,233,0.12)' : 'rgba(253,240,220,0.9)',
+                  },
+                ]}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.heroTag, { color: theme.dark ? '#7dd3fc' : '#a5714d' }]}>LA MÉS BARATA A PROP</Text>
+                  <Text style={[styles.heroPrice, { color: theme.accent }]}>{fmt(analysis.cheapest.effectivePrice)} €</Text>
+                  <Text style={[styles.heroName, { color: theme.text }]} numberOfLines={1}>
+                    {titleCase(analysis.cheapest.rotulo)} · {titleCase(analysis.cheapest.municipio)}
+                  </Text>
+                  <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 2 }} numberOfLines={3}>
+                    {`${analysis.cheapest.distKm.toFixed(1).replace('.', ',')} km`}
+                    {savingPerFill !== null && savingPerFill >= 2.5
+                      ? ` · omplint ${settings.fillLitres} l, fins a ${savingPerFill.toFixed(2).replace('.', ',')} € menys que a la mitjana dels 8 km (només preu, sense desplaçament)`
+                      : ''}
+                  </Text>
+                </View>
+                <PressScale onPress={() => setSelected(analysis.cheapest)} style={[styles.heroCta, { backgroundColor: theme.chipOn }]}>
+                  <Text style={{ color: theme.dark ? '#04222f' : '#fbe9d0', fontWeight: '800', fontSize: 12.5 }}>Veure</Text>
+                </PressScale>
+              </View>
+            ) : loading ? (
+              <SkeletonRows theme={theme} n={2} />
+            ) : (
+              <View style={{ marginTop: 4 }}>
+                <Text style={{ color: theme.textSoft, fontSize: 12 }}>
+                  {error ?? 'No hi ha estacions amb preu per a aquest combustible en aquesta zona.'}
+                </Text>
+                {error && (
+                  <PressScale
+                    onPress={() => useStore.getState().refresh()}
+                    style={{ marginTop: 8, alignSelf: 'flex-start', backgroundColor: theme.accent, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8 }}
+                  >
+                    <Text style={{ color: theme.accentOn, fontWeight: '800', fontSize: 12 }}>Reintenta</Text>
+                  </PressScale>
+                )}
+              </View>
+            )}
+            {top3.slice(1).map((s, i) => (
+              <RankRow key={s.id} theme={theme} rank={i + 2} s={s} onPress={() => setSelected(s)} />
+            ))}
+            {onShowList && (
+              <Pressable onPress={onShowList} style={{ alignSelf: 'center', marginTop: 8 }}>
+                <Text style={[styles.sectMore, { color: theme.dark ? '#38bdf8' : '#c94f2b' }]}>Veure llista completa ›</Text>
+              </Pressable>
+            )}
+          </View>
+        ) : (
+          <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
+            {savingPerFill !== null && savingPerFill >= 2.5 && analysis?.cheapest && (
+              <FadeInView>
+                <View style={[styles.celebrate, { backgroundColor: theme.dark ? 'rgba(251,191,36,0.10)' : '#fdf0dc', borderColor: theme.dark ? 'rgba(251,191,36,0.35)' : '#ecc27f' }]}>
+                  <Pulse min={1} max={1.18} period={1100}>
+                    <Text style={{ fontSize: 22 }}>🪙</Text>
+                  </Pulse>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13.5 }}>
+                      Estalvi estimat: fins a {savingPerFill.toFixed(2).replace('.', ',')} € per ompliment
+                    </Text>
+                    <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 1 }}>
+                      {titleCase(analysis.cheapest.rotulo)} vs. mitjana dels 8 km · {fillLitres} L · només preu, sense comptar el desplaçament
+                    </Text>
+                  </View>
+                </View>
+              </FadeInView>
+            )}
+            <View style={styles.kpis}>
+              {analysis?.cheapest ? (
+                <Kpi
+                  theme={theme}
+                  label={`LA + BARATA ${NEAR_KM} KM`}
+                  value={`${fmt(analysis.cheapest.effectivePrice)} €`}
+                  sub={`${titleCase(analysis.cheapest.rotulo)} · ${analysis.cheapest.distKm.toFixed(1).replace('.', ',')} km`}
+                  valueColor={theme.accent}
+                />
+              ) : (
+                <Kpi theme={theme} label={`LA + BARATA ${NEAR_KM} KM`} value="—" sub={loading ? 'Baixant preus…' : 'Sense dades'} />
+              )}
+              {analysis?.avg != null ? (
+                <Kpi
+                  theme={theme}
+                  delay={90}
+                  label="MITJANA ZONA"
+                  value={`${fmt(analysis.avg)} €`}
+                  sub={saving !== null && saving > 0.001 ? `diferència −${fmt(saving)} €/l` : 'preu mitjà dels 8 km'}
+                />
+              ) : (
+                <Kpi theme={theme} label="MITJANA ZONA" value="—" sub="Sense dades" />
+              )}
+              {dk && dkProgram ? (
+                <Kpi
+                  theme={theme}
+                  delay={180}
+                  label={`AMB ${dkProgram.toUpperCase()}`}
+                  value={`${fmt(dk.effectivePrice)} €`}
+                  sub={`${titleCase(dk.rotulo)} · pagues ara${dk.saldoCts > 0 ? ` · +${dk.saldoCts} c/l saldo` : ''}`}
+                  valueColor={theme.dark ? '#7dd3fc' : '#b3641f'}
+                />
+              ) : widerBetter ? (
+                <Kpi
+                  theme={theme}
+                  label={`MILLOR · ${settings.radiusKm} KM`}
+                  value={`${fmt(widerBetter.effectivePrice)} €`}
+                  sub={`${titleCase(widerBetter.rotulo)} · ${widerBetter.distKm.toFixed(1).replace('.', ',')} km`}
+                />
+              ) : (
+                <Kpi theme={theme} label="DESCOMPTE" value="—" sub="Afegeix programes a Ajustos" />
+              )}
+            </View>
+
+            <View style={styles.sect}>
+              <Text style={[styles.sectTitle, { color: theme.text }]}>Rànquing a prop teu</Text>
+              {onShowList && (
+                <Pressable onPress={onShowList}>
+                  <Text style={[styles.sectMore, { color: theme.dark ? '#38bdf8' : '#c94f2b' }]}>Veure llista completa ›</Text>
+                </Pressable>
+              )}
+            </View>
+            {top3.length > 0 ? (
+              top3.map((s, i) => <RankRow key={s.id} theme={theme} rank={i + 1} s={s} onPress={() => setSelected(s)} />)
+            ) : loading ? (
+              <SkeletonRows theme={theme} n={3} />
+            ) : (
+              <View style={{ marginTop: 4 }}>
+                <Text style={{ color: theme.textSoft, fontSize: 12 }}>
+                  {error ?? 'No hi ha estacions amb preu per a aquest combustible en aquesta zona.'}
+                </Text>
+                {error && (
+                  <PressScale onPress={() => useStore.getState().refresh()} style={{ marginTop: 8, alignSelf: 'flex-start', backgroundColor: theme.accent, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8 }}>
+                    <Text style={{ color: theme.accentOn, fontWeight: '800', fontSize: 12 }}>Reintenta</Text>
+                  </PressScale>
+                )}
+              </View>
+            )}
+
+            {analysis && analysis.suggestions.length > 0 && (
+              <View
+                style={[
+                  styles.sug,
+                  {
+                    backgroundColor: theme.dark ? 'rgba(56,189,248,0.12)' : 'rgba(226,99,60,0.10)',
+                    borderColor: theme.dark ? 'rgba(56,189,248,0.25)' : 'rgba(226,99,60,0.3)',
+                  },
+                ]}
+              >
+                <Text style={[styles.sugTitle, { color: theme.text }]}>Comparativa indicativa</Text>
+                {analysis.suggestions.slice(0, 1).map((g) => (
+                  <Pressable key={g.station.id} onPress={() => setSelected(g.station)}>
+                    <Text style={[styles.sugBody, { color: theme.textSoft }]}>
+                      Omplint {settings.fillLitres} l a {titleCase(g.station.rotulo)} costa{' '}
+                      <Text style={{ color: theme.accent, fontWeight: '800' }}>{g.grossSaving.toFixed(2).replace('.', ',')} € menys</Text> que al
+                      preu mitjà de la zona (8 km){g.kind === 'ruta' ? ` i et queda a la ruta ${g.routeName}` : ''}. Comparació de preus,
+                      sense comptar el desplaçament.
                     </Text>
                   </Pressable>
                 ))}
               </View>
             )}
-            {widerBetter && (
-              <Text style={{ color: theme.textSoft, fontSize: 11.5, marginTop: 8 }}>
-                Més barata dins de {settings.radiusKm} km: {titleCase(widerBetter.rotulo)} a {widerBetter.distKm.toFixed(1).replace('.', ',')} km · {widerBetter.price.toFixed(3).replace('.', ',')} €
-              </Text>
-            )}
-            {analysis && analysis.routeMatches.length > 0 && (
-              <View style={{ marginTop: 10 }}>
-                <Text style={[styles.sheetTitle, { color: theme.text, fontSize: 13 }]}>Pel camí de les teves rutes</Text>
-                {analysis.routeMatches.slice(0, 3).map((m) => (
-                  <Text key={m.station.id + m.routeId} style={{ color: theme.textSoft, fontSize: 12, marginTop: 4 }}>
-                    {titleCase(m.station.rotulo)} · {m.station.price.toFixed(3).replace('.', ',')} € ·{' '}
-                    {routes.find((r) => r.id === m.routeId)?.name}
-                  </Text>
-                ))}
-              </View>
-            )}
+
             {dsTime && (
-              <Text style={{ color: theme.textSoft, fontSize: 10, marginTop: 10, marginBottom: 44 }}>
+              <Text style={{ color: theme.textSoft, fontSize: 10, marginTop: 10 }}>
                 Preus oficials del Ministeri · dades del {dsTime}
+                {active.length > 0 ? ' · amb els teus descomptes aplicats' : ''}
               </Text>
             )}
-          </>
-        )}
+          </ScrollView>
+        ))}
       </View>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  top: { position: 'absolute', top: 14, left: 14, right: 14 },
+  tripPanel: {
+    position: 'absolute', left: 10, right: 10, bottom: 8, borderRadius: 18, borderWidth: 1.5,
+    paddingHorizontal: 14, paddingVertical: 11, flexDirection: 'row', alignItems: 'center', gap: 10,
+    shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 6, zIndex: 25,
+  },
+  tripBtn: { borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 },
+  tripBar: {
+    position: 'absolute', left: 14, right: 68, bottom: 400, borderRadius: 14, borderWidth: 1.5,
+    paddingHorizontal: 12, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', gap: 12,
+    shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 4, zIndex: 29,
+  },
+  locateErr: { position: 'absolute', right: 14, borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 },
+  recenter: {
+    position: 'absolute', right: 14, width: 42, height: 42, borderRadius: 21,
+    borderWidth: 1, alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 4, zIndex: 30,
+  },
+  top: { position: 'absolute', top: 0, left: 0, right: 0, paddingTop: 14, paddingHorizontal: 14, paddingBottom: 10, zIndex: 40, elevation: 40 },
   brand: { fontSize: 20, fontWeight: '800' },
   subl: { fontSize: 10.5, fontWeight: '600', letterSpacing: 1.2, textTransform: 'uppercase', marginTop: 2 },
-  privacy: { position: 'absolute', top: 108, left: 14, right: 14, borderRadius: 12, borderWidth: 1, padding: 10 },
-  sheet: {
-    position: 'absolute', left: 0, right: 0, bottom: 0,
-    borderTopLeftRadius: 22, borderTopRightRadius: 22, borderTopWidth: 1,
-    padding: 16, paddingBottom: 30,
+  search: {
+    marginTop: 10,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
-  sheetTitle: { fontSize: 15, fontWeight: '700' },
-  dirBtn: { marginTop: 10, borderWidth: 1.5, borderRadius: 12, paddingVertical: 8, alignItems: 'center' },
+  searchInput: { flex: 1, fontSize: 13.5, paddingVertical: 7 },
+  sheet: {
+    position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '72%', zIndex: 20, elevation: 20,
+    borderTopLeftRadius: 26, borderTopRightRadius: 26, borderTopWidth: 1,
+    padding: 16, paddingBottom: NAV_CLEARANCE + 10, paddingTop: 8,
+  },
+  grab: { width: 38, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 10 },
+  hero: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 6 },
+  heroTag: { fontSize: 9.5, fontWeight: '800', letterSpacing: 0.8 },
+  heroPrice: { fontSize: 26, fontWeight: '800', marginTop: 1 },
+  heroName: { fontSize: 14, fontWeight: '800', marginTop: 1 },
+  heroCta: { borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10 },
+  kpis: { flexDirection: 'row', gap: 8 },
+  celebrate: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 8 },
+  kpi: { flex: 1, borderWidth: 1, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 9 },
+  kpiLabel: { fontSize: 8.5, fontWeight: '700', letterSpacing: 0.4 },
+  kpiValue: { fontSize: 16, fontWeight: '800', marginTop: 3 },
+  kpiSub: { fontSize: 9, marginTop: 2 },
+  sect: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 13, marginBottom: 7 },
+  sectTitle: { fontSize: 13, fontWeight: '700' },
+  sectMore: { fontSize: 10.5, fontWeight: '600' },
+  row: {
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    borderRadius: 15, paddingHorizontal: 11, paddingVertical: 9, marginBottom: 6,
+  },
+  rank: { fontSize: 11, fontWeight: '800', width: 14, textAlign: 'center' },
+  rowName: { fontSize: 12.5, fontWeight: '700' },
+  rowDetail: { fontSize: 9.5, marginTop: 1 },
+  rowPrice: { fontSize: 15, fontWeight: '800' },
+  rowOld: { fontSize: 9, textDecorationLine: 'line-through' },
+  sug: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 10, marginTop: 3 },
+  sugTitle: { fontSize: 12.5, fontWeight: '700' },
+  sugBody: { fontSize: 10.5, marginTop: 3, lineHeight: 15 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 10 },
   emptyTitle: { fontSize: 22, fontWeight: '800' },
   emptyText: { fontSize: 13, textAlign: 'center' },

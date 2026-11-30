@@ -1,30 +1,41 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, SafeAreaView } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, Pressable, StyleSheet, Platform, StatusBar as RNStatusBar } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+
+// RN SafeAreaView no fa res a Android: reservem la barra d'estat manualment.
+const STATUS_INSET = Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? 24) : 0;
 import { useStore } from './src/state/store';
-import { THEMES } from './src/ui/theme';
+import { resolveTheme } from './src/ui/theme';
 import { MapScreen } from './src/ui/MapScreen';
+import { ListScreen } from './src/ui/ListScreen';
 import { RoutesScreen } from './src/ui/RoutesScreen';
 import { SettingsScreen } from './src/ui/SettingsScreen';
 import { useDeviceLocation } from './src/ui/useLocation';
+import { LivingBg } from './src/ui/LivingBg';
+import { BottomNav, type NavTab } from './src/ui/BottomNav';
 
-type Tab = 'mapa' | 'rutes' | 'ajustos';
+type Tab = NavTab;
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('mapa');
-  const themeId = useStore((s) => s.settings.themeId);
+  const settings = useStore((s) => s.settings);
   const hydrated = useStore((s) => s.hydrated);
-  const seenPrivacy = useStore((s) => s.settings.seenPrivacyNote);
-  const theme = THEMES[themeId];
+  const seenPrivacy = settings.seenPrivacyNote;
+  const theme = resolveTheme(settings);
   const loc = useDeviceLocation();
 
   useEffect(() => {
     useStore.getState().hydrate();
   }, []);
 
+  const appliedApprox = useRef(false);
   useEffect(() => {
-    if (loc.status === 'ok' && !useStore.getState().location) {
-      useStore.getState().setLocation(loc.loc);
+    if (loc.status !== 'ok') return;
+    const cur = useStore.getState().location;
+    // Aplica si no hi ha posició, o si la que hem aplicat era aproximada i ara arriba el fix precís.
+    if (!cur || (appliedApprox.current && !loc.approximate)) {
+      appliedApprox.current = !!loc.approximate;
+      useStore.getState().setLocation(loc.loc, undefined, !!loc.approximate);
     }
   }, [loc]);
 
@@ -33,7 +44,7 @@ export default function App() {
   // Abans de qualsevol consulta externa (tiles del mapa, cerca, rutes): resum de privacitat.
   if (!seenPrivacy) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: theme.bg, justifyContent: 'center', padding: 28 }}>
+      <View style={{ flex: 1, backgroundColor: theme.bg, justifyContent: 'center', padding: 28, paddingTop: 28 + STATUS_INSET }}>
         <StatusBar style={theme.dark ? 'light' : 'dark'} />
         <Text style={{ color: theme.text, fontSize: 24, fontWeight: '800' }}>Benzinera</Text>
         <Text style={{ color: theme.textSoft, fontSize: 13.5, lineHeight: 21, marginTop: 14 }}>
@@ -51,38 +62,22 @@ export default function App() {
         >
           <Text style={{ color: theme.dark ? '#04222e' : '#fbe9d0', fontWeight: '800', fontSize: 15 }}>Comença</Text>
         </Pressable>
-      </SafeAreaView>
+      </View>
     );
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.bg }}>
+    <View style={{ flex: 1, backgroundColor: theme.bg, paddingTop: STATUS_INSET }}>
       <StatusBar style={theme.dark ? 'light' : 'dark'} />
       <View style={{ flex: 1 }}>
-        {tab === 'mapa' && <MapScreen theme={theme} />}
-        {tab === 'rutes' && <RoutesScreen theme={theme} />}
+        {settings.livingBg && tab !== 'mapa' && <LivingBg theme={theme} />}
+        {tab === 'mapa' && <MapScreen theme={theme} onShowList={() => setTab('llista')} />}
+        {tab === 'llista' && <ListScreen theme={theme} onShowMap={() => setTab('mapa')} />}
+        {tab === 'rutes' && <RoutesScreen theme={theme} onShowMap={() => setTab('mapa')} />}
         {tab === 'ajustos' && <SettingsScreen theme={theme} />}
       </View>
-      <View style={[styles.tabbar, { backgroundColor: theme.dark ? '#0d1f31' : theme.card, borderColor: theme.cardBorder }]}>
-        {(
-          [
-            ['mapa', 'Mapa'],
-            ['rutes', 'Rutes'],
-            ['ajustos', 'Ajustos'],
-          ] as [Tab, string][]
-        ).map(([id, label]) => (
-          <Pressable key={id} style={styles.tab} onPress={() => setTab(id)}>
-            <Text style={{ color: tab === id ? theme.accent : theme.textSoft, fontWeight: tab === id ? '800' : '600', fontSize: 13 }}>
-              {label}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-    </SafeAreaView>
+      <BottomNav tab={tab} onChange={setTab} theme={theme} />
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
-  tabbar: { flexDirection: 'row', borderTopWidth: 1, paddingBottom: 6 },
-  tab: { flex: 1, alignItems: 'center', paddingVertical: 12 },
-});

@@ -11,6 +11,7 @@ export interface Station {
   address: string;
   municipio: string;
   provincia: string;
+  idMunicipio: string;
   lat: number;
   lon: number;
   horario: string;
