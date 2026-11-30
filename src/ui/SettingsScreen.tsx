@@ -1,3 +1,4 @@
+import { FillLog } from './FillLog';
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, TextInput, Platform, ActivityIndicator } from 'react-native';
 import { useStore } from '../state/store';
@@ -275,6 +276,9 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
         ))}
       </View>
       <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 2 }}>Litres cada 100 km. Per defecte 7; és una estimació fins que registris ompliments reals.</Text>
+
+      <Text style={[styles.h2, { color: theme.text }]}>Registre d'ompliments</Text>
+      <FillLog theme={theme} />
 
       <Text style={[styles.h2, { color: theme.text }]}>Radi del mapa i la llista</Text>
       <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 2 }}>La targeta "a prop teu" sempre mira 8 km; aquest radi és per veure més lluny al mapa.</Text>
