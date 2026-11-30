@@ -118,7 +118,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
           >
             <Layer
               id={`${r.id}-line`}
-              beforeId="stationsDots"
+              beforeId="stationsNamesCheap"
               type="line"
               paint={{ 'line-color': theme.routeLine, 'line-width': 3.5, 'line-dasharray': [2, 2] }}
             />
@@ -130,7 +130,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
           id="trip"
           data={{ type: 'Feature', geometry: { type: 'LineString', coordinates: trip.geometry.map((q) => [q.lon, q.lat]) }, properties: {} }}
         >
-          <Layer id="trip-line" beforeId="stationsDots" type="line" paint={{ 'line-color': theme.accent, 'line-width': 5, 'line-opacity': 0.9 }} layout={{ 'line-cap': 'round', 'line-join': 'round' }} />
+          <Layer id="trip-line" beforeId="stationsNamesCheap" type="line" paint={{ 'line-color': theme.accent, 'line-width': 5, 'line-opacity': 0.9 }} layout={{ 'line-cap': 'round', 'line-join': 'round' }} />
         </GeoJSONSource>
       ) : null}
       {trip && trip.geometry.length > 1 ? (
@@ -140,7 +140,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
         >
           <Layer
             id="tripEndDot"
-            beforeId="stationsDots"
+            beforeId="stationsNamesCheap"
             type="circle"
             paint={{ 'circle-radius': 9, 'circle-color': theme.accent, 'circle-stroke-width': 3, 'circle-stroke-color': '#ffffff' }}
           />
@@ -157,22 +157,13 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
           if (st) onSelectStation?.(st);
         }}
       >
-        {/* Icona de surtidor a la coordenada exacta de cada estació (asset local: també amb mapa pla offline). */}
-        <Layer
-          id="stationsDots"
-          type="symbol"
-          layout={{
-            'icon-image': ['case', ['==', ['get', 'cheap'], 1], 'bzPumpCheap', 'bzPump'],
-            'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.42, 13, 0.55, 16, 0.68],
-            'icon-allow-overlap': true,
-            'icon-ignore-placement': true,
-          }}
-        />
         {/* Nom (zoom >= 12) en capa pròpia SOTA la del preu: el preu sempre guanya la col·lisió i les més barates passen primer (sort-key). */}
         <Layer
-          id="stationsNames"
+          id="stationsNamesCheap"
           type="symbol"
           minzoom={12}
+          maxzoom={13}
+          filter={['==', ['get', 'cheap'], 1]}
           layout={{
             'text-font': ['Noto Sans Bold'],
             'text-field': ['get', 'name'],
@@ -182,6 +173,29 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
             'text-max-width': 8,
             'symbol-sort-key': ['get', 'sort'],
             'text-allow-overlap': false,
+            'text-padding': 5,
+            'text-optional': true,
+          }}
+          paint={{
+            'text-color': theme.dark ? '#b8c7d9' : '#475569',
+            'text-halo-color': theme.dark ? '#08121e' : '#ffffff',
+            'text-halo-width': 2,
+          }}
+        />
+        <Layer
+          id="stationsNames"
+          type="symbol"
+          minzoom={13}
+          layout={{
+            'text-font': ['Noto Sans Bold'],
+            'text-field': ['get', 'name'],
+            'text-size': ['interpolate', ['linear'], ['zoom'], 12, 9.5, 14, 11, 17, 12.5],
+            'text-offset': [0, -1.6],
+            'text-anchor': 'bottom',
+            'text-max-width': 8,
+            'symbol-sort-key': ['get', 'sort'],
+            'text-allow-overlap': false,
+            'text-padding': 5,
             'text-optional': true,
           }}
           paint={{
@@ -205,12 +219,24 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
             'text-line-height': 1.1,
             'symbol-sort-key': ['get', 'sort'],
             'text-allow-overlap': false,
+            'text-padding': 5,
             'text-optional': true,
           }}
           paint={{
             'text-color': ['case', ['==', ['get', 'cheap'], 1], theme.dark ? '#5eead4' : '#0b6b4f', theme.text],
             'text-halo-color': theme.dark ? '#08121e' : '#ffffff',
             'text-halo-width': 2,
+          }}
+        />
+        {/* Icona de surtidor a la coordenada exacta de cada estació (asset local: també amb mapa pla offline). */}
+        <Layer
+          id="stationsDots"
+          type="symbol"
+          layout={{
+            'icon-image': ['case', ['==', ['get', 'cheap'], 1], 'bzPumpCheap', 'bzPump'],
+            'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.42, 13, 0.55, 16, 0.68],
+            'icon-allow-overlap': true,
+            'icon-ignore-placement': false,
           }}
         />
       </GeoJSONSource>

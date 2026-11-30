@@ -151,7 +151,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
         type: 'geojson',
         data: { type: 'Feature', geometry: { type: 'LineString', coordinates: r.geometry.map((p) => [p.lon, p.lat]) }, properties: {} },
       });
-      map.addLayer({ id: r.id, type: 'line', source: r.id, paint: { 'line-color': theme.routeLine, 'line-width': 3.5, 'line-dasharray': [2, 2] } }, map.getLayer('stationsDots') ? 'stationsDots' : undefined);
+      map.addLayer({ id: r.id, type: 'line', source: r.id, paint: { 'line-color': theme.routeLine, 'line-width': 3.5, 'line-dasharray': [2, 2] } }, map.getLayer('stationsNamesCheap') ? 'stationsNamesCheap' : undefined);
     }
     // Trajecte actiu
     if (map.getLayer('tripEndDot')) map.removeLayer('tripEndDot');
@@ -163,10 +163,10 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
         type: 'geojson',
         data: { type: 'Feature', geometry: { type: 'LineString', coordinates: trip.geometry.map((q) => [q.lon, q.lat]) }, properties: {} },
       });
-      map.addLayer({ id: 'trip-line', type: 'line', source: 'trip', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': theme.accent, 'line-width': 5, 'line-opacity': 0.9 } }, map.getLayer('stationsDots') ? 'stationsDots' : undefined);
+      map.addLayer({ id: 'trip-line', type: 'line', source: 'trip', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': theme.accent, 'line-width': 5, 'line-opacity': 0.9 } }, map.getLayer('stationsNamesCheap') ? 'stationsNamesCheap' : undefined);
       const e = trip.geometry[trip.geometry.length - 1];
       map.addSource('tripEnd', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'Point', coordinates: [e.lon, e.lat] }, properties: {} } });
-      map.addLayer({ id: 'tripEndDot', type: 'circle', source: 'tripEnd', paint: { 'circle-radius': 7, 'circle-color': '#ffffff', 'circle-stroke-color': theme.accent, 'circle-stroke-width': 4 } }, map.getLayer('stationsDots') ? 'stationsDots' : undefined);
+      map.addLayer({ id: 'tripEndDot', type: 'circle', source: 'tripEnd', paint: { 'circle-radius': 7, 'circle-color': '#ffffff', 'circle-stroke-color': theme.accent, 'circle-stroke-width': 4 } }, map.getLayer('stationsNamesCheap') ? 'stationsNamesCheap' : undefined);
     }
     // Estacions: una sola font GeoJSON; cada estació = 1 punt a la seva coordenada
     const fc = {
@@ -191,21 +191,12 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
       lastDataSig.current = sig;
       (map.getSource('stations') as maplibregl.GeoJSONSource).setData(fc as any);
       map.addLayer({
-        id: 'stationsDots',
-        type: 'symbol',
-        source: 'stations',
-        layout: {
-          'icon-image': ['case', ['==', ['get', 'cheap'], 1], 'bzPumpCheap', 'bzPump'],
-          'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.42, 13, 0.55, 16, 0.68],
-          'icon-allow-overlap': true,
-          'icon-ignore-placement': true,
-        },
-      });
-      map.addLayer({
-        id: 'stationsNames',
+        id: 'stationsNamesCheap',
         type: 'symbol',
         source: 'stations',
         minzoom: 12,
+        maxzoom: 13,
+        filter: ['==', ['get', 'cheap'], 1],
         layout: {
           'text-font': ['Noto Sans Bold'],
           'text-field': ['get', 'name'],
@@ -215,6 +206,26 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
           'text-offset': [0, -1.6],
           'text-anchor': 'bottom',
           'text-allow-overlap': false,
+          'text-padding': 5,
+          'text-optional': true,
+        },
+        paint: { 'text-color': theme.dark ? '#b8c7d9' : '#475569', 'text-halo-color': theme.dark ? '#08121e' : '#ffffff', 'text-halo-width': 2 },
+      });
+      map.addLayer({
+        id: 'stationsNames',
+        type: 'symbol',
+        source: 'stations',
+        minzoom: 13,
+        layout: {
+          'text-font': ['Noto Sans Bold'],
+          'text-field': ['get', 'name'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 12, 9.5, 14, 11, 17, 12.5],
+          'symbol-sort-key': ['get', 'sort'],
+          'text-max-width': 8,
+          'text-offset': [0, -1.6],
+          'text-anchor': 'bottom',
+          'text-allow-overlap': false,
+          'text-padding': 5,
           'text-optional': true,
         },
         paint: { 'text-color': theme.dark ? '#b8c7d9' : '#475569', 'text-halo-color': theme.dark ? '#08121e' : '#ffffff', 'text-halo-width': 2 },
@@ -232,12 +243,24 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
           'text-offset': [0, 1.5],
           'text-anchor': 'top',
           'text-allow-overlap': false,
+          'text-padding': 5,
           'text-optional': true,
         },
         paint: {
           'text-color': ['case', ['==', ['get', 'cheap'], 1], theme.dark ? '#5eead4' : '#0b6b4f', theme.text],
           'text-halo-color': theme.dark ? '#08121e' : '#ffffff',
           'text-halo-width': 2,
+        },
+      });
+      map.addLayer({
+        id: 'stationsDots',
+        type: 'symbol',
+        source: 'stations',
+        layout: {
+          'icon-image': ['case', ['==', ['get', 'cheap'], 1], 'bzPumpCheap', 'bzPump'],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.42, 13, 0.55, 16, 0.68],
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': false,
         },
       });
     }
