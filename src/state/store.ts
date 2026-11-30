@@ -25,6 +25,7 @@ interface Settings {
   themeAuto?: boolean; // tema clar/fosc segons l'hora del dia
   accentId?: string; // accent personalitzat (ACCENTS de theme.ts)
   livingBg?: boolean; // fons viu amb llums càlides en moviment
+  alertsOn?: boolean; // alertes locals de baixada de preu de les favorites
 }
 
 interface AppState {
@@ -48,6 +49,7 @@ interface AppState {
   setThemeAuto: (v: boolean) => void;
   setAccent: (id: string | undefined) => void;
   setLivingBg: (v: boolean) => void;
+  setAlertsOn: (v: boolean) => void;
   setFuel: (fuelId: string) => void;
   setRadius: (km: number) => void;
   requestMapFit: (ne: LatLon, sw: LatLon) => void;
@@ -138,6 +140,10 @@ export const useStore = create<AppState>((set, get) => ({
   },
   setAccent: (id) => {
     set({ settings: { ...get().settings, accentId: id } });
+    persist(get);
+  },
+  setAlertsOn: (v) => {
+    set({ settings: { ...get().settings, alertsOn: v } });
     persist(get);
   },
   setLivingBg: (v) => {

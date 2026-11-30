@@ -1,3 +1,4 @@
+import { enableAlerts, disableAlerts } from '../data/alerts';
 import { FillLog } from './FillLog';
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, TextInput, Platform, ActivityIndicator } from 'react-native';
@@ -11,6 +12,7 @@ import { Chip } from './components';
 
 export function SettingsScreen({ theme }: { theme: Theme }) {
   const { settings, discounts, sourceChecks } = useStore();
+  const [alertErr, setAlertErr] = useState<string | null>(null);
   const [customProgram, setCustomProgram] = useState('');
   const [customRotulo, setCustomRotulo] = useState('');
   const [customCts, setCustomCts] = useState('');
@@ -276,6 +278,30 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
         ))}
       </View>
       <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 2 }}>Litres cada 100 km. Per defecte 7; és una estimació fins que registris ompliments reals.</Text>
+
+      <Text style={[styles.h2, { color: theme.text }]}>Alertes de baixada de preu</Text>
+      <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 2 }}>
+        T'avisem quan una benzinera favorita (★) baixa el preu 1 c/l o més. Android les comprova en segon pla cada hora aproximadament, no és instantani, i l'estalvi de bateria pot endarrerir-les. Només funciona amb favorites del combustible triat.
+      </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 }}>
+        <Chip
+          theme={theme}
+          label={settings.alertsOn ? 'Alertes activades ✓' : 'Activa les alertes'}
+          on={!!settings.alertsOn}
+          onPress={async () => {
+            if (settings.alertsOn) {
+              await disableAlerts();
+              useStore.getState().setAlertsOn(false);
+              setAlertErr(null);
+            } else {
+              const e = await enableAlerts();
+              setAlertErr(e);
+              if (!e) useStore.getState().setAlertsOn(true);
+            }
+          }}
+        />
+      </View>
+      {alertErr && <Text style={{ color: theme.warn, fontSize: 11.5, marginTop: 6 }}>{alertErr}</Text>}
 
       <Text style={[styles.h2, { color: theme.text }]}>Registre d'ompliments</Text>
       <FillLog theme={theme} />
