@@ -21,6 +21,9 @@ interface Props {
   followTick?: number;
   fitRequest?: MapFitRequest | null;
   focus?: (LatLon & { tick: number }) | null;
+  selectedId?: string | null;
+  viewPadding?: { top: number; bottom: number };
+  followZoom?: number;
 }
 
 /**
@@ -28,7 +31,7 @@ interface Props {
  * les seves coordenades via GeoJSON source + layers (cercle sempre visible; text
  * de preu amb col·lisió gestionada pel motor). Cap clúster ni recompte.
  */
-export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, sheetMode, onSelectStation, onViewChange, followTick, fitRequest, focus }: Props) {
+export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, sheetMode, onSelectStation, onViewChange, followTick, fitRequest, focus, viewPadding, followZoom }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const styleRef = useRef<string>('');
@@ -292,16 +295,19 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
     const key = `${center.lat.toFixed(4)},${center.lon.toFixed(4)}`;
     const tick = followTick ?? -1;
     if (key !== lastCenter.current || tick !== lastTick.current) {
+      const zoomIn = tick !== lastTick.current && lastTick.current !== -1;
       lastCenter.current = key;
       lastTick.current = tick;
-      map.jumpTo({ center: [center.lon, center.lat] });
+      const padding = { top: (viewPadding?.top ?? 90) + 10, bottom: (viewPadding?.bottom ?? 220) + 10, left: 0, right: 0 };
+      if (zoomIn) map.flyTo({ center: [center.lon, center.lat], zoom: followZoom ?? 15.2, duration: 900, padding });
+      else map.easeTo({ center: [center.lon, center.lat], duration: 400, padding });
     }
   }
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !focus) return;
-    map.easeTo({ center: [focus.lon, focus.lat], duration: 550, padding: { top: 170, bottom: Math.round(window.innerHeight * 0.55), left: 0, right: 0 } });
+    map.easeTo({ center: [focus.lon, focus.lat], duration: 550, padding: { top: (viewPadding?.top ?? 90) + 10, bottom: (viewPadding?.bottom ?? 220) + 10, left: 0, right: 0 } });
   }, [focus?.tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (

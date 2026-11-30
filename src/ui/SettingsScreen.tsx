@@ -10,6 +10,7 @@ import { DISCOUNT_CATALOG, offerStatus, savedStatus } from '../data/discounts';
 import { checkAllWatchable, type SourceCheck } from '../data/sourceWatch';
 import { changedPrograms } from '../state/store';
 import { Chip, Toggle } from './components';
+import { Icon } from './icons';
 import { Pop } from './motion';
 
 export function SettingsScreen({ theme }: { theme: Theme }) {
@@ -170,7 +171,7 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
             )}
           </View>
           <Pressable onPress={() => confirmRemoveDiscount(d.id, d.program)} hitSlop={10} accessibilityLabel={`Treu ${d.program}`}>
-            <Text style={{ color: theme.textSoft, fontWeight: '700' }}>✕</Text>
+            <Icon name="close" size={17} color={theme.textSoft} />
           </Pressable>
         </View>
       ))}

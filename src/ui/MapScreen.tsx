@@ -7,6 +7,7 @@ import { bestStops } from '../data/suggestions';
 import { COMMON_FUELS } from '../data/fuelCatalog';
 import { searchPlace, type GeocodeResult } from '../data/geocode';
 import { useBackLayer } from './useBackLayer';
+import { Icon } from './icons';
 import { getDevicePosition } from './useLocation';
 import { haversineKm, distToPolylineKm } from '../data/geo';
 import { PriceMap } from './PriceMap';
@@ -30,27 +31,6 @@ const NEAR_KM = 8; // radi del rànquing "a prop teu"
 
 function fmt(n: number, dec = 3): string {
   return n.toFixed(dec).replace('.', ',');
-}
-
-/** Lupa dibuixada amb vistes (sense emoji: a Android alguns glifs no existeixen). */
-function Magnifier({ color }: { color: string }) {
-  return (
-    <View style={{ width: 13, height: 13 }}>
-      <View style={{ width: 9, height: 9, borderRadius: 5, borderWidth: 1.6, borderColor: color }} />
-      <View
-        style={{
-          position: 'absolute',
-          right: 0.5,
-          bottom: 0.5,
-          width: 1.8,
-          height: 5.5,
-          borderRadius: 1,
-          backgroundColor: color,
-          transform: [{ rotate: '-45deg' }],
-        }}
-      />
-    </View>
-  );
 }
 
 function Kpi({ theme, label, value, sub, valueColor, delay = 0 }: { theme: Theme; label: string; value: string; sub: string; valueColor?: string; delay?: number }) {
@@ -149,8 +129,10 @@ export function MapScreen({
   const [searching, setSearching] = useState(false);
   const [results, setResults] = useState<GeocodeResult[] | null>(null);
   const [searchMsg, setSearchMsg] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [selected, setSelected] = useState<PricedStation | null>(null);
   const [followTick, setFollowTick] = useState(0);
+  const [followZoom, setFollowZoom] = useState(15.2);
   const [centering, setCentering] = useState(false);
   const [locateError, setLocateError] = useState(false);
   type SheetMode = 'collapsed' | 'peek' | 'full';
@@ -162,12 +144,13 @@ export function MapScreen({
   // tres posicions: replegat (només la capçalera), mig (resum o fitxa) i a dalt (tot, amb scroll).
   const [screenH, setScreenH] = useState(0);
   const [topH, setTopH] = useState(150);
-  const [peekContentH, setPeekContentH] = useState(300);
+  const [peekContentH, setPeekContentH] = useState(70);
   // a dalt de tot, el full queda just sota la capçalera (cerca i combustibles sempre visibles)
   const SH = Math.round(Math.max(screenH, 500) - topH - 8);
   const COLLAPSED_VIS = 64 + NAV_CLEARANCE + 6;
+  // Mitja alçada compacta: només la targeta de la més barata (o el cap de la fitxa) i molt de mapa a sobre.
   const peekVis = Math.round(
-    Math.min(Math.max(screenH, 500) * 0.6, Math.max(240, (selected ? 330 : peekContentH + 40) + NAV_CLEARANCE + 6)),
+    Math.min(Math.max(screenH, 500) * 0.5, Math.max(COLLAPSED_VIS + 40, (selected ? 272 : peekContentH + 36) + NAV_CLEARANCE + 6)),
   );
   const snapY = { full: 0, peek: SH - peekVis, collapsed: SH - COLLAPSED_VIS };
   const snapRef = useRef(snapY);
@@ -175,6 +158,7 @@ export function MapScreen({
   const sheetY = useRef(new Animated.Value(10000)).current;
   const curY = useRef(10000);
   const dragging = useRef(false);
+  const lastDragEnd = useRef(0); // un arrossegament no ha d'acabar obrint la targeta que hi havia sota el dit
   const startY = useRef(0);
   useEffect(() => {
     const id = sheetY.addListener(({ value }) => (curY.current = value));
@@ -213,6 +197,7 @@ export function MapScreen({
       },
       onPanResponderRelease: (_, g) => {
         dragging.current = false;
+        lastDragEnd.current = Date.now();
         const snaps = snapRef.current;
         // projecció amb la velocitat: un gest ràpid arriba més lluny
         const projected = curY.current + g.vy * 160;
@@ -256,7 +241,7 @@ export function MapScreen({
   }, [stations, active]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Enrere (Android): tanca primer la fitxa / el trajecte / la vista ampliada, i només després surt.
-  useBackLayer(visible && !!results, () => setResults(null));
+  useBackLayer(visible && searchOpen, () => closeSearch());
   useBackLayer(visible && (!!selected || !!trip || sheetMode === 'full'), () => {
     if (selected) openStation(null);
     else if (trip) useStore.getState().setTrip(null);
@@ -312,6 +297,7 @@ export function MapScreen({
 
   const [focus, setFocus] = useState<{ lat: number; lon: number; tick: number } | null>(null);
   const openStation = (st: PricedStation | null) => {
+    if (st && Date.now() - lastDragEnd.current < 350) return;
     setSelected(st);
     // tancar la fitxa torna al resum a mitja alçada (no et deixa amb el rànquing a pantalla completa)
     if (!st) setSheetMode('peek');
@@ -328,8 +314,10 @@ export function MapScreen({
     setSearchMsg(null);
     setSelected(null);
     const label = r.label.split(',')[0];
-    setManual(label);
+    setManual('');
+    setSearchOpen(false);
     useStore.getState().setLocation({ lat: r.lat, lon: r.lon }, label);
+    setFollowZoom(13.2);
     setFollowTick((t) => t + 1);
   };
 
@@ -354,8 +342,34 @@ export function MapScreen({
     }
   };
 
+  const recenterGps = async () => {
+    setCentering(true);
+    setLocateError(false);
+    try {
+      const fresh = await getDevicePosition();
+      if (fresh) {
+        hapticTap();
+        useStore.getState().setLocation(fresh);
+        setFollowZoom(15.5); // zoom de carrer on ets
+        setFollowTick((t) => t + 1);
+      } else {
+        // Sense fix nou NO recentrem: evitem el salt a una posició vella.
+        setLocateError(true);
+        setTimeout(() => setLocateError(false), 4000);
+      }
+    } finally {
+      setCentering(false);
+    }
+  };
+
   const clearSearch = () => {
     setManual('');
+    setResults(null);
+    setSearchMsg(null);
+  };
+  const closeSearch = () => {
+    Keyboard.dismiss();
+    setSearchOpen(false);
     setResults(null);
     setSearchMsg(null);
   };
@@ -421,9 +435,6 @@ export function MapScreen({
   const age = fetchedAt ? formatAge(fetchedAt) : null;
   const offlineCached = !!error && age !== null;
   // "baixats fa N min" = hora de BAIXADA al mòbil; la data de generació del Ministeri surt al bàner offline.
-  const subline = `${locationApproximate ? 'Zona aproximada' : (locationLabel ? titleCase(locationLabel) : 'La teva zona')} · ${fuel.short} · ${
-    loading ? 'actualitzant…' : age !== null ? `baixats ${age}` : 'sense dades'
-  }`;
 
   const top3 = analysis?.near.slice(0, 3) ?? [];
   const dk = analysis?.discounted ?? null;
@@ -443,6 +454,8 @@ export function MapScreen({
         fitRequest={mapFit}
         focus={focus}
         selectedId={selected?.id ?? null}
+        followZoom={followZoom}
+        viewPadding={{ top: topH + 8, bottom: trip ? NAV_CLEARANCE + 100 : Math.max(0, SH - snapY[sheetMode]) }}
         onSelectStation={(s) => {
           if (trip) useStore.getState().setTrip(null);
           hapticTap();
@@ -452,68 +465,91 @@ export function MapScreen({
           openStation(applyDiscounts(orig, active));
         }}
       />
+      {/* Capçalera flotant i compacta: combustibles + cerca + actualitzar. El buscador s'obre amb la lupa. */}
       <View
-        style={[styles.top, elevation(theme, 2), { backgroundColor: theme.bg, borderColor: theme.cardBorder }]}
+        style={[styles.top, elevation(theme, 2), { backgroundColor: theme.dark ? 'rgba(15,23,38,0.96)' : 'rgba(255,255,255,0.97)', borderColor: theme.cardBorder }]}
         pointerEvents="box-none"
         onLayout={(e) => {
           // només la mida base (sense desplegable de resultats) fixa on s'atura el full
-          if (!results && !searchMsg) setTopH(Math.round(e.nativeEvent.layout.height));
+          if (!results && !searchMsg && !searchOpen) setTopH(Math.round(e.nativeEvent.layout.height));
         }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.brand, { color: theme.text }]}>PumpDown</Text>
-            <Text style={[styles.subl, { color: theme.textSoft }]} numberOfLines={1}>{subline}</Text>
-          </View>
-          <Pressable
-            onPress={() => { hapticTap(); useStore.getState().refresh(true); }}
-            disabled={loading}
-            hitSlop={8}
-            accessibilityLabel="Actualitza els preus"
-            style={({ pressed }) => [styles.refreshBtn, { borderColor: theme.cardBorder, backgroundColor: theme.card, opacity: pressed ? 0.6 : 1 }]}
-          >
-            {loading ? <ActivityIndicator size="small" color={theme.accent} /> : <Text style={{ color: theme.accent, fontSize: 17, fontWeight: '800' }}>↻</Text>}
-          </Pressable>
-        </View>
+        {searchOpen ? (
+          <FadeInView key="search" dy={0} duration={180}>
+            <View style={styles.topRow}>
+              <Pressable onPress={closeSearch} hitSlop={10} accessibilityLabel="Tanca la cerca" style={({ pressed }) => [styles.iconBtn, { opacity: pressed ? 0.6 : 1 }]}>
+                <Icon name="back" size={22} color={theme.text} />
+              </Pressable>
+              <TextInput
+                autoFocus
+                style={[styles.searchInput, { color: theme.text }]}
+                placeholder="Cerca municipi o adreça…"
+                placeholderTextColor={theme.textSoft}
+                value={manual}
+                onChangeText={(t) => { setManual(t); setSearchMsg(null); if (!t) setResults(null); }}
+                onSubmitEditing={doSearch}
+                returnKeyType="search"
+              />
+              {searching ? (
+                <ActivityIndicator size="small" color={theme.accent} style={{ marginRight: 8 }} />
+              ) : manual.length > 0 ? (
+                <Pressable onPress={clearSearch} hitSlop={10} accessibilityLabel="Esborra la cerca" style={styles.iconBtn}>
+                  <Icon name="close" size={18} color={theme.textSoft} />
+                </Pressable>
+              ) : null}
+            </View>
+          </FadeInView>
+        ) : (
+          <FadeInView key="chips" dy={0} duration={180}>
+            <View style={styles.topRow}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ paddingLeft: 2, paddingRight: 6, alignItems: 'center' }}>
+                {COMMON_FUELS.map((f) => (
+                  <Chip key={f.id} theme={theme} compact label={f.short} on={f.id === fuel.id} onPress={() => { if (f.id !== fuel.id) { hapticTap(); useStore.getState().setFuel(f.id); } }} />
+                ))}
+              </ScrollView>
+              <Pressable onPress={() => setSearchOpen(true)} hitSlop={6} accessibilityLabel="Cerca un lloc" style={({ pressed }) => [styles.iconBtn, { backgroundColor: theme.surfaceAlt, opacity: pressed ? 0.6 : 1, transform: [{ scale: pressed ? 0.9 : 1 }] }]}>
+                <Icon name="search" size={19} color={theme.text} />
+              </Pressable>
+              <Pressable
+                onPress={() => { hapticTap(); useStore.getState().refresh(true); }}
+                disabled={loading}
+                hitSlop={6}
+                accessibilityLabel="Actualitza els preus"
+                style={({ pressed }) => [styles.iconBtn, { backgroundColor: theme.surfaceAlt, marginLeft: 6, opacity: pressed ? 0.6 : 1, transform: [{ scale: pressed ? 0.9 : 1 }] }]}
+              >
+                {loading ? <ActivityIndicator size="small" color={theme.accent} /> : <Icon name="refresh" size={19} color={theme.accent} />}
+              </Pressable>
+            </View>
+          </FadeInView>
+        )}
         {offlineCached && (
           <View style={{ marginTop: 8, backgroundColor: theme.warnSoft, borderColor: theme.warn, borderWidth: 1, borderRadius: 12, paddingHorizontal: 11, paddingVertical: 7 }}>
-            <Text style={{ color: theme.warn, fontSize: 11, fontWeight: '700' }}>
+            <Text style={{ color: theme.warn, fontSize: 11.5, fontWeight: '700' }}>
               {`Sense connexió. Preus baixats ${age}${dsTime ? ` · dades del Ministeri: ${dsTime.slice(0, -3)}` : ''}.`}
             </Text>
           </View>
         )}
-        <View style={[styles.search, { backgroundColor: theme.card, borderColor: theme.cardBorder }]}>
-          <Magnifier color={theme.textSoft} />
-          <TextInput
-            style={[styles.searchInput, { color: theme.text }]}
-            placeholder="Cerca municipi o adreça…"
-            placeholderTextColor={theme.textSoft}
-            value={manual}
-            onChangeText={(t) => { setManual(t); setSearchMsg(null); if (!t) setResults(null); }}
-            onSubmitEditing={doSearch}
-            returnKeyType="search"
-          />
-          {searching ? (
-            <ActivityIndicator size="small" color={theme.accent} />
-          ) : manual.length > 0 ? (
-            <Pressable onPress={clearSearch} hitSlop={10} accessibilityLabel="Esborra la cerca">
-              <Text style={{ color: theme.textSoft, fontSize: 15, fontWeight: '700' }}>✕</Text>
+        {!searchOpen && locationLabel && (
+          <FadeInView dy={-4} duration={200}>
+            <Pressable
+              onPress={recenterGps}
+              accessibilityLabel="Torna a la meva ubicació"
+              style={({ pressed }) => [styles.placeChip, { backgroundColor: theme.accentSoft, borderColor: theme.accentLine, opacity: pressed ? 0.7 : 1 }]}
+            >
+              <Text style={{ color: theme.text, fontSize: 12.5, fontWeight: '700' }} numberOfLines={1}>
+                Mostrant <Text style={{ color: theme.accent }}>{titleCase(locationLabel)}</Text>
+              </Text>
+              <Icon name="close" size={14} color={theme.textSoft} />
             </Pressable>
-          ) : null}
-        </View>
-        {resultsList}
-        {searchMsg && (
-          <FadeInView dy={-4} duration={160}>
-            <Text style={{ color: theme.warn, fontSize: 12, fontWeight: '700', marginTop: 6 }}>{searchMsg}</Text>
           </FadeInView>
         )}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
-          {COMMON_FUELS.map((f) => (
-            <Chip key={f.id} theme={theme} label={f.short} on={f.id === fuel.id} onPress={() => { if (f.id !== fuel.id) { hapticTap(); useStore.getState().setFuel(f.id); } }} />
-          ))}
-        </ScrollView>
+        {searchOpen && resultsList}
+        {searchOpen && searchMsg && (
+          <FadeInView dy={-4} duration={160}>
+            <Text style={{ color: theme.warn, fontSize: 12.5, fontWeight: '700', marginTop: 8, marginHorizontal: 4 }}>{searchMsg}</Text>
+          </FadeInView>
+        )}
       </View>
-
 
       {/* Botó de recentrar: es mou enganxat a la part de dalt del full (mateix translateY) */}
       <Animated.View
@@ -533,25 +569,9 @@ export function MapScreen({
         accessibilityLabel="Centra el mapa a la meva posició"
         style={({ pressed }) => [styles.recenterBtn, elevation(theme, 2), { backgroundColor: theme.card, borderColor: theme.cardBorder, opacity: centering ? 0.5 : 1, transform: [{ scale: pressed ? 0.9 : 1 }] }]}
         disabled={centering}
-        onPress={async () => {
-          setCentering(true);
-          setLocateError(false);
-          try {
-            const fresh = await getDevicePosition();
-            if (fresh) {
-              useStore.getState().setLocation(fresh);
-              setFollowTick((t) => t + 1);
-            } else {
-              // Sense fix nou NO recentrem: evitem el salt a una posició vella.
-              setLocateError(true);
-              setTimeout(() => setLocateError(false), 4000);
-            }
-          } finally {
-            setCentering(false);
-          }
-        }}
+        onPress={recenterGps}
       >
-        <Text style={{ fontSize: 19, color: theme.accent }}>◎</Text>
+        {centering ? <ActivityIndicator size="small" color={theme.accent} /> : <Icon name="locate" size={22} color={theme.accent} />}
       </Pressable>
       {locateError && (
         <View style={[styles.locateErr, { backgroundColor: theme.card, borderColor: theme.warn }]}>
@@ -577,10 +597,10 @@ export function MapScreen({
               Linking.openURL(url).catch(() => {});
             }}
           >
-            <Text style={{ color: theme.accentOn, fontWeight: '800', fontSize: 12.5 }}>Guia'm ↗</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><Icon name="nav" size={15} color={theme.accentOn} accent={theme.accentOn} /><Text style={{ color: theme.accentOn, fontWeight: '800', fontSize: 12.5 }}>Guia'm</Text></View>
           </Pressable>
           <Pressable style={[styles.tripBtn, { borderWidth: 1, borderColor: theme.cardBorder }]} onPress={() => useStore.getState().setTrip(null)}>
-            <Text style={{ color: theme.textSoft, fontWeight: '700', fontSize: 12 }}>Tanca</Text>
+            <Icon name="close" size={16} color={theme.textSoft} />
           </Pressable>
         </View></FadeInView>
       ) : (
@@ -623,7 +643,7 @@ export function MapScreen({
                 'Sense dades encara'
               )}
             </Text>
-            <Text style={{ color: theme.accent, fontSize: 12, fontWeight: '800' }}>{selected ? 'Fitxa ▲' : 'Desplega ▲'}</Text>
+            <Icon name="chevronUp" size={18} color={theme.accent} />
           </Pressable>
         </Animated.View>
         <Animated.View
@@ -654,59 +674,70 @@ export function MapScreen({
             {analysis?.cheapest ? (
               <Pressable
                 onPress={() => openStation(analysis.cheapest)}
-                style={({ pressed }) => [
-                  { opacity: pressed ? 0.85 : 1 },
-                  styles.hero,
-                  {
-                    borderColor: theme.accentLine,
-                    backgroundColor: theme.accentSoft,
-                  },
-                ]}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.hero, { borderColor: theme.accentLine, backgroundColor: theme.accentSoft, opacity: pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.985 : 1 }] }]}
               >
+                <View style={[styles.heroIcon, { backgroundColor: theme.accent }]}>
+                  <Icon name="pump" size={20} color={theme.accentOn} />
+                </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={[styles.heroTag, { color: theme.accent }]}>LA MÉS BARATA A PROP</Text>
-                  <AnimatedNumber value={analysis.cheapest.effectivePrice} format={(n) => `${fmt(n)} €`} style={[styles.heroPrice, { color: theme.accent }]} />
+                  <Text style={[styles.heroTag, { color: theme.accent }]} numberOfLines={1}>LA MÉS BARATA A PROP</Text>
                   <Text style={[styles.heroName, { color: theme.text }]} numberOfLines={1}>
-                    {titleCase(analysis.cheapest.rotulo)} · {titleCase(analysis.cheapest.municipio)}
+                    {titleCase(analysis.cheapest.rotulo)}
+                    <Text style={{ color: theme.textSoft, fontWeight: '600' }}>{` · ${analysis.cheapest.distKm.toFixed(1).replace('.', ',')} km`}</Text>
                   </Text>
-                  <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 2 }} numberOfLines={3}>
-                    {`${analysis.cheapest.distKm.toFixed(1).replace('.', ',')} km`}
-                    {savingPerFill !== null && savingPerFill >= 2.5
-                      ? ` · fins a ${savingPerFill.toFixed(2).replace('.', ',')} € menys per ${settings.fillLitres} L (vs. mitjana 8 km, només preu)`
-                      : ''}
+                  <Text style={{ color: theme.textSoft, fontSize: 11.5, marginTop: 1 }} numberOfLines={1}>
+                    {savingPerFill !== null && savingPerFill >= 1
+                      ? `Estalvies ~${savingPerFill.toFixed(2).replace('.', ',')} € per ${settings.fillLitres} L`
+                      : `${titleCase(analysis.cheapest.municipio)}`}
+                    {age ? ` · ${age}` : ''}
                   </Text>
                 </View>
-                <PressScale onPress={() => openStation(analysis.cheapest)} style={[styles.heroCta, { backgroundColor: theme.chipOn }]}>
-                  <Text style={{ color: theme.accentOn, fontWeight: '800', fontSize: 13 }}>Veure</Text>
-                </PressScale>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <AnimatedNumber value={analysis.cheapest.effectivePrice} format={(n) => fmt(n)} style={[styles.heroPrice, { color: theme.accent }]} />
+                  <Text style={{ color: theme.textSoft, fontSize: 11, fontWeight: '700', marginTop: -2 }}>€/l</Text>
+                </View>
               </Pressable>
             ) : loading ? (
-              <SkeletonRows theme={theme} n={2} />
+              <SkeletonRows theme={theme} n={1} />
             ) : (
-              <View style={{ marginTop: 4 }}>
-                <Text style={{ color: theme.textSoft, fontSize: 12 }}>
+              <View style={{ paddingVertical: 6 }}>
+                <Text style={{ color: theme.textSoft, fontSize: 13 }} numberOfLines={2}>
                   {error ?? 'No hi ha estacions amb preu per a aquest combustible en aquesta zona.'}
                 </Text>
                 {error && (
                   <PressScale
-                    onPress={() => useStore.getState().refresh()}
+                    onPress={() => useStore.getState().refresh(true)}
                     style={{ marginTop: 8, alignSelf: 'flex-start', backgroundColor: theme.accent, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8 }}
                   >
-                    <Text style={{ color: theme.accentOn, fontWeight: '800', fontSize: 12 }}>Reintenta</Text>
+                    <Text style={{ color: theme.accentOn, fontWeight: '800', fontSize: 12.5 }}>Reintenta</Text>
                   </PressScale>
                 )}
               </View>
             )}
+          </View>
+
+            {/* A partir d'aquí només es veu lliscant el full cap amunt (es fon a mitja alçada) */}
+            <Animated.View
+              style={{
+                opacity: sheetY.interpolate({
+                  inputRange: [snapY.full + (snapY.peek - snapY.full) * 0.55, Math.max(snapY.full + 1, snapY.peek - 4)],
+                  outputRange: [1, 0],
+                  extrapolate: 'clamp',
+                }),
+              }}
+            >
+            <View style={styles.sect}>
+              <Text style={[styles.sectTitle, { color: theme.text }]}>Rànquing a prop teu</Text>
+              {onShowList && (
+                <Pressable onPress={onShowList} hitSlop={8}>
+                  <Text style={[styles.sectMore, { color: theme.accent }]}>Llista completa ›</Text>
+                </Pressable>
+              )}
+            </View>
             {top3.slice(1).map((s, i) => (
               <RankRow key={s.id} theme={theme} rank={i + 2} s={s} onPress={() => openStation(s)} />
             ))}
-            {onShowList && (
-              <Pressable onPress={onShowList} style={{ alignSelf: 'center', marginTop: 8 }}>
-                <Text style={[styles.sectMore, { color: theme.accent }]}>Veure llista completa ›</Text>
-              </Pressable>
-            )}
-          </View>
-
             <View style={[styles.kpis, { marginTop: 14 }]}>
               {analysis?.cheapest ? (
                 <Kpi
@@ -754,7 +785,7 @@ export function MapScreen({
             {analysis && analysis.near.length > 3 && (
               <>
                 <View style={styles.sect}>
-                  <Text style={[styles.sectTitle, { color: theme.text }]}>Més opcions a prop</Text>
+                  <Text style={[styles.sectTitle, { color: theme.text }]}>Més opcions</Text>
                 </View>
                 {analysis.near.slice(3, 6).map((s, i) => (
                   <RankRow key={s.id} theme={theme} rank={i + 4} s={s} onPress={() => openStation(s)} />
@@ -793,11 +824,14 @@ export function MapScreen({
                 {active.length > 0 ? ' · amb els teus descomptes aplicats' : ''}
               </Text>
             )}
+            </Animated.View>
             </ScrollView>
           )}
         </Animated.View>
       </Animated.View>
       )}
+      {/* Franja opaca darrere la barra inferior: el contingut del full mai es veu pels costats de la barra */}
+      {!trip && <View pointerEvents="none" style={[styles.navMask, { backgroundColor: theme.sheet }]} />}
     </View>
   );
 }
@@ -814,7 +848,11 @@ const styles = StyleSheet.create({
   recenterBtn: { width: 46, height: 46, borderRadius: 23, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   sheetHead: { paddingTop: 2, paddingBottom: 2, alignSelf: 'stretch' },
   summary: { position: 'absolute', left: 16, right: 16, top: 30 },
-  top: { position: 'absolute', top: 0, left: 0, right: 0, paddingTop: 12, paddingHorizontal: 16, paddingBottom: 12, zIndex: 40, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, borderBottomWidth: StyleSheet.hairlineWidth },
+  top: { position: 'absolute', top: 8, left: 10, right: 10, padding: 6, zIndex: 40, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth },
+  navMask: { position: 'absolute', left: 0, right: 0, bottom: 0, height: NAV_CLEARANCE + 2, zIndex: 21, elevation: 15 },
+  placeChip: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', marginTop: 6, marginLeft: 2, borderWidth: 1, borderRadius: 999, paddingHorizontal: 11, paddingVertical: 5 },
+  topRow: { flexDirection: 'row', alignItems: 'center', minHeight: 40 },
+  iconBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
   brand: { fontSize: 22, fontWeight: '800', letterSpacing: -0.5 },
   subl: { fontSize: 11, fontWeight: '600', letterSpacing: 1.2, textTransform: 'uppercase', marginTop: 2 },
   search: {
@@ -827,17 +865,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  searchInput: { flex: 1, fontSize: 13.5, paddingVertical: 7 },
+  searchInput: { flex: 1, fontSize: 15, paddingVertical: 8, paddingHorizontal: 4 },
   sheet: {
     position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 20,
     borderTopLeftRadius: 28, borderTopRightRadius: 28, borderTopWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 16, paddingTop: 8,
   },
   grab: { width: 44, height: 5, borderRadius: 3, alignSelf: 'center', marginTop: 4, marginBottom: 14 },
-  hero: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 20, paddingHorizontal: 16, paddingVertical: 14, marginBottom: 8 },
+  hero: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 11 },
+  heroIcon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   heroTag: { fontSize: 10.5, fontWeight: '800', letterSpacing: 0.8 },
-  heroPrice: { fontSize: 32, fontWeight: '800', marginTop: 2, letterSpacing: -0.8 },
-  heroName: { fontSize: 14, fontWeight: '800', marginTop: 1 },
+  heroPrice: { fontSize: 26, fontWeight: '800', letterSpacing: -0.6 },
+  heroName: { fontSize: 15, fontWeight: '800', marginTop: 1 },
   heroCta: { borderRadius: 14, paddingHorizontal: 18, paddingVertical: 11 },
   kpis: { flexDirection: 'row', gap: 8 },
   celebrate: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 8 },
