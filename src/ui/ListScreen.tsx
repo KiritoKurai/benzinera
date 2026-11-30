@@ -51,7 +51,9 @@ const StationRow = React.memo(function StationRow({
   const closed = open === 'Tancat ara';
   const parts = [`${s.distKm.toFixed(1).replace('.', ',')} km`, open, s.address ? fmtAddress(s.address) : ''].filter(Boolean);
   return (
-    <FadeInView delay={Math.min(index, 10) * 35} dy={12} duration={260}>
+    // Només les primeres files entren animades: les que apareixen fent scroll surten ja al seu lloc
+    // (abans cada fila nova es retardava i feia "salts" mentre lliscaves).
+    <FadeInView delay={index < 12 ? index * 30 : 0} dy={index < 12 ? 12 : 0} duration={index < 12 ? 260 : 0}>
       <Pressable
         onPress={() => onPress(s)}
         accessibilityRole="button"

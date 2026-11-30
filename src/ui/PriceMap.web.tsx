@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
 import type { LatLon, Station } from '../data/types';
 // Icones de surtidor (data URI locals: funcionen també amb el mapa pla offline, sense dependre de glifos remots)
-import { FUEL_ICON_URI, FUEL_CHEAP_ICON_URI } from './fuelIcons';
+import { FUEL_ICON_DARK_URI, FUEL_CHEAP_ICON_DARK_URI, FUEL_ICON_LIGHT_URI, FUEL_CHEAP_ICON_LIGHT_URI } from './fuelIcons';
 import type { Theme } from './theme';
 
 export interface MapFitRequest { ne: LatLon; sw: LatLon; tick: number }
@@ -78,7 +78,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
     // Icones de les estacions: un cop carregades, es pinten
     const ensureIcons = () => {
       const jobs: Promise<void>[] = [];
-      for (const [name, url] of [['bzPump', FUEL_ICON_URI], ['bzPumpCheap', FUEL_CHEAP_ICON_URI]] as const) {
+      for (const [name, url] of [['bzPump', theme.dark ? FUEL_ICON_DARK_URI : FUEL_ICON_LIGHT_URI], ['bzPumpCheap', theme.dark ? FUEL_CHEAP_ICON_DARK_URI : FUEL_CHEAP_ICON_LIGHT_URI]] as const) {
         if (map.hasImage(name)) continue;
         jobs.push(
           map
@@ -248,7 +248,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
           'text-optional': true,
         },
         paint: {
-          'text-color': ['case', ['==', ['get', 'cheap'], 1], theme.dark ? '#5eead4' : '#0b6b4f', theme.text],
+          'text-color': ['case', ['==', ['get', 'cheap'], 1], theme.dark ? '#4ade80' : '#15803d', theme.text],
           'text-halo-color': theme.dark ? '#08121e' : '#ffffff',
           'text-halo-width': 2,
         },
@@ -259,7 +259,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
         source: 'stations',
         layout: {
           'icon-image': ['case', ['==', ['get', 'cheap'], 1], 'bzPumpCheap', 'bzPump'],
-          'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.42, 13, 0.55, 16, 0.68],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.36, 13, 0.5, 16, 0.62],
           'icon-allow-overlap': true,
           // la icona no bloqueja els textos: així el preu i el nom no desapareixen sota el surtidor
             'icon-ignore-placement': true,
@@ -278,7 +278,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
       map.on('mouseleave', 'stationsDots', () => { map.getCanvas().style.cursor = ''; });
     }
     // Colors del tema si canvien (tema clar/fosc): repinta
-    map.setPaintProperty('stationsPrices', 'text-color', ['case', ['==', ['get', 'cheap'], 1], theme.dark ? '#5eead4' : '#0b6b4f', theme.text]);
+    map.setPaintProperty('stationsPrices', 'text-color', ['case', ['==', ['get', 'cheap'], 1], theme.dark ? '#4ade80' : '#15803d', theme.text]);
     map.setPaintProperty('stationsPrices', 'text-halo-color', theme.dark ? '#08121e' : '#ffffff');
 
     // Ajust de límits (trajecte): prioritari sobre el recentrat simple.

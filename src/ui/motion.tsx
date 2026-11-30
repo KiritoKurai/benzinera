@@ -3,8 +3,12 @@ import { Animated, Easing, Pressable, type ViewStyle, type StyleProp } from 'rea
 
 /** Entrada suau: fade + pujada, amb retard opcional per fer escalonament. */
 export function FadeInView({ children, delay = 0, dy = 10, duration = 320, style }: { children: React.ReactNode; delay?: number; dy?: number; duration?: number; style?: StyleProp<ViewStyle> }) {
-  const t = useRef(new Animated.Value(0)).current;
+  const t = useRef(new Animated.Value(duration <= 0 ? 1 : 0)).current;
   useEffect(() => {
+    if (duration <= 0) {
+      t.setValue(1);
+      return;
+    }
     Animated.timing(t, { toValue: 1, duration, delay, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [t, delay, duration]);
   return (

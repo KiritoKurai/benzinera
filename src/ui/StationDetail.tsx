@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, Linking, Platform, ScrollView } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, Pressable, StyleSheet, Linking, Platform, ScrollView, Animated } from 'react-native';
 import type { Theme } from './theme';
 import type { PricedStation } from '../data/discounts';
 import { useStore } from '../state/store';
@@ -25,7 +25,7 @@ function fmtDate(ts: number): string {
 }
 
 /** Fitxa completa d'una estació: preu, descomptes, estadístiques locals, favorits, navegació. */
-export function StationDetail({ theme, s, distKm, onClose, onShowMap, scrollEnabled = true }: { theme: Theme; s: PricedStation; distKm: number | null; onClose: () => void; onShowMap?: () => void; scrollEnabled?: boolean }) {
+export function StationDetail({ theme, s, distKm, onClose, onShowMap, scrollEnabled = true, bottomPad = 0 }: { theme: Theme; s: PricedStation; distKm: number | null; onClose: () => void; onShowMap?: () => void; scrollEnabled?: boolean; bottomPad?: number }) {
   const { favorites, settings, datasets, location } = useStore();
   const fav = favorites.includes(s.id);
   const open = openState(s.horario || '');
@@ -42,16 +42,30 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap, scrollEnab
   useEffect(() => {
     let alive = true;
     statsFor(s.id, settings.fuelId).then((st) => alive && setStats(st));
+    return () => {
+      alive = false;
+    };
+  }, [s.id, settings.fuelId]);
+
+  // L'històric oficial (14 peticions al Ministeri) només es baixa quan obres «Evolució del preu».
+  const [showHist, setShowHist] = useState(false);
+  const chev = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.spring(chev, { toValue: showHist ? 1 : 0, useNativeDriver: true, speed: 18, bounciness: 6 }).start();
+  }, [showHist, chev]);
+  useEffect(() => {
+    if (!showHist) return;
+    let alive = true;
     const fuel = COMMON_FUELS.find((f) => f.id === settings.fuelId) ?? COMMON_FUELS[0];
     setHist('loading');
     fetchOfficialHistory(s, fuel).then((h) => alive && setHist(h));
     return () => {
       alive = false;
     };
-  }, [s.id, settings.fuelId]);
+  }, [showHist, s.id, settings.fuelId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <ScrollView style={{ flexGrow: 0 }} showsVerticalScrollIndicator={false} scrollEnabled={scrollEnabled} bounces={false} overScrollMode="never">
+    <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ paddingBottom: bottomPad }} showsVerticalScrollIndicator={false} scrollEnabled={scrollEnabled} bounces={false} overScrollMode="never">
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Text style={[styles.title, { color: theme.text }]} numberOfLines={1}>
           {titleCase(s.rotulo)}
@@ -100,77 +114,7 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap, scrollEnab
 
       </FadeInView>
 
-      {s.applied.length > 0 && (
-        <View style={{ marginTop: 6 }}>
-          {s.applied.map((d) => (
-            <Text key={d.id} style={{ color: theme.textSoft, fontSize: 11, marginTop: 2 }}>
-              · {d.program}: {(d.valueType ?? 'cts') === 'pct' ? `${d.ctsPerL} %` : `${d.ctsPerL} c/l`} {d.kind === 'saldo' ? 'en saldo (per a futures compres)' : 'de descompte immediat'}
-            </Text>
-          ))}
-          {s.skipped.length > 0 && (
-            <Text style={{ color: theme.textSoft, fontSize: 10, marginTop: 3, fontStyle: 'italic' }}>
-              {s.skipped.map((d) => d.program).join(', ')}: no acumulable, caducat o a reconfirmar; s'aplica només el millor benefici vigent.
-            </Text>
-          )}
-        </View>
-      )}
-
-      {fillSaving !== null && fillSaving > 0.05 && (
-        <FadeInView delay={80}>
-          <View style={{ marginTop: 8, borderRadius: 12, paddingHorizontal: 11, paddingVertical: 8, backgroundColor: theme.goldSoft, borderWidth: 0 }}>
-            <Text style={{ color: theme.text, fontSize: 12, fontWeight: '700' }}>
-              Estalvi estimat: ~{fillSaving.toFixed(2).replace('.', ',')} € per ompliment de {fillLitres} L vs. mitjana dels 8 km (només preu, sense desplaçament)
-            </Text>
-          </View>
-        </FadeInView>
-      )}
-
-      <Text style={{ color: theme.textSoft, fontSize: 11.5, marginTop: 8 }}>{open.label ? `${open.label} · ` : ''}{s.horario || 'Horari no disponible'}</Text>
-
-      <FadeInView delay={140} dy={10} duration={280}>
-      <View style={[styles.statsBox, { backgroundColor: theme.surfaceAlt }]}>
-        <Text style={{ color: theme.text, fontSize: 12, fontWeight: '700' }}>Evolució del preu</Text>
-        {hist === 'loading' ? (
-          <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 4 }}>Carregant l'històric oficial…</Text>
-        ) : hist === 'legacy' ? (
-          <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 4 }}>
-            Històric no disponible amb aquestes dades desades. Es mostrarà quan els preus es tornin a baixar.
-          </Text>
-        ) : hist === null ? (
-          <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 4 }}>No s'ha pogut carregar l'històric oficial (comprova la connexió i torna-ho a provar).</Text>
-        ) : hist.length >= 2 ? (
-          <View style={{ marginTop: 6 }}>
-            <PriceChart theme={theme} points={hist} fuelShort={COMMON_FUELS.find((f) => f.id === settings.fuelId)?.short ?? ''} />
-            {(() => {
-              const bd = bestDayToFill(hist);
-              return bd ? (
-                <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 6 }}>
-                  Els últims {bd.days} dies, el {bd.day} ha estat de mitjana {Math.abs(bd.diffCts).toFixed(1).replace('.', ',')} c/l més barat. Indicatiu: són només {bd.days} dies de dades.
-                </Text>
-              ) : (
-                <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 6 }}>Millor dia per tombar: encara no hi ha prou dades per dir-ho amb fiabilitat.</Text>
-              );
-            })()}
-          </View>
-        ) : hist.length === 1 ? (
-          <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 4 }}>
-            Només hi ha un dia amb dades oficials ({hist[0].label}: {fmt(hist[0].price)} €). Amb més dies es dibuixarà l'evolució.
-          </Text>
-        ) : (
-          <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 4 }}>
-            El Ministeri no té preus d'aquesta benzinera per a aquest combustible els últims 14 dies.
-          </Text>
-        )}
-        {stats && stats.points >= 2 && (
-          <Text style={{ color: theme.textSoft, fontSize: 10, marginTop: 6 }}>
-            A més, l'app ha observat aquesta benzinera {stats.points} cops des del {fmtDate(stats.since)}: mín {fmt(stats.min)} · mitjana {fmt(stats.avg)} · màx {fmt(stats.max)} € (observacions en directe, no diàries).
-          </Text>
-        )}
-      </View>
-
-      </FadeInView>
-
-      <FadeInView delay={210} dy={10} duration={280}>
+      <FadeInView delay={90} dy={10} duration={260}>
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <Pressable
           style={({ pressed }) => [styles.dirBtn, { flex: 1, borderColor: theme.accentLine, backgroundColor: theme.accentSoft, opacity: tripBusy ? 0.5 : pressed ? 0.7 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] }]}
@@ -193,7 +137,7 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap, scrollEnab
             }
             try {
               const t = await routeTrip(from, s);
-              useStore.getState().setTrip({ ...t, from, to: { lat: s.lat, lon: s.lon }, toLabel: titleCase(s.rotulo) });
+              useStore.getState().setTrip({ ...t, from, to: { lat: s.lat, lon: s.lon }, toLabel: titleCase(s.rotulo), toId: s.id });
               const lats = t.geometry.map((p) => p.lat);
               const lons = t.geometry.map((p) => p.lon);
               const pad = 0.015;
@@ -231,6 +175,89 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap, scrollEnab
       </View>
       </FadeInView>
       {tripErr && <Text style={{ color: theme.warn, fontSize: 12, marginTop: 6 }}>{tripErr}</Text>}
+      {fillSaving !== null && fillSaving > 0.05 && (
+        <FadeInView delay={140}>
+          <View style={{ marginTop: 8, borderRadius: 12, paddingHorizontal: 11, paddingVertical: 8, backgroundColor: theme.goldSoft, borderWidth: 0 }}>
+            <Text style={{ color: theme.text, fontSize: 12, fontWeight: '700' }}>
+              Estalvi estimat: ~{fillSaving.toFixed(2).replace('.', ',')} € per ompliment de {fillLitres} L vs. mitjana dels 8 km (només preu, sense desplaçament)
+            </Text>
+          </View>
+        </FadeInView>
+      )}
+
+      <Text style={{ color: theme.textSoft, fontSize: 12.5, marginTop: 10 }}>{open.label ? `${open.label} · ` : ''}{s.horario || 'Horari no disponible'}</Text>
+
+      {s.applied.length > 0 && (
+        <View style={{ marginTop: 6 }}>
+          {s.applied.map((d) => (
+            <Text key={d.id} style={{ color: theme.textSoft, fontSize: 11, marginTop: 2 }}>
+              · {d.program}: {(d.valueType ?? 'cts') === 'pct' ? `${d.ctsPerL} %` : `${d.ctsPerL} c/l`} {d.kind === 'saldo' ? 'en saldo (per a futures compres)' : 'de descompte immediat'}
+            </Text>
+          ))}
+          {s.skipped.length > 0 && (
+            <Text style={{ color: theme.textSoft, fontSize: 10, marginTop: 3, fontStyle: 'italic' }}>
+              {s.skipped.map((d) => d.program).join(', ')}: no acumulable, caducat o a reconfirmar; s'aplica només el millor benefici vigent.
+            </Text>
+          )}
+        </View>
+      )}
+
+      <FadeInView delay={200} dy={10} duration={280}>
+      <View style={[styles.statsBox, { backgroundColor: theme.surfaceAlt }]}>
+        <Pressable
+          onPress={() => setShowHist((v) => !v)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: showHist }}
+          hitSlop={8}
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', opacity: pressed ? 0.6 : 1 })}
+        >
+          <Text style={{ color: theme.text, fontSize: 13.5, fontWeight: '800', flex: 1 }}>Evolució del preu</Text>
+          <Text style={{ color: theme.accent, fontSize: 12.5, fontWeight: '800' }}>{showHist ? 'Amaga' : 'Mostra'}</Text>
+          <Animated.Text style={{ color: theme.accent, fontSize: 12, marginLeft: 6, transform: [{ rotate: chev.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] }) }] }}>▾</Animated.Text>
+        </Pressable>
+        {showHist && (
+        <FadeInView dy={-6} duration={220}>
+        {hist === 'loading' ? (
+          <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 4 }}>Carregant l'històric oficial…</Text>
+        ) : hist === 'legacy' ? (
+          <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 4 }}>
+            Històric no disponible amb aquestes dades desades. Es mostrarà quan els preus es tornin a baixar.
+          </Text>
+        ) : hist === null ? (
+          <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 4 }}>No s'ha pogut carregar l'històric oficial (comprova la connexió i torna-ho a provar).</Text>
+        ) : hist.length >= 2 ? (
+          <View style={{ marginTop: 6 }}>
+            <PriceChart theme={theme} points={hist} fuelShort={COMMON_FUELS.find((f) => f.id === settings.fuelId)?.short ?? ''} />
+            {(() => {
+              const bd = bestDayToFill(hist);
+              return bd ? (
+                <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 6 }}>
+                  Els últims {bd.days} dies, el {bd.day} ha estat de mitjana {Math.abs(bd.diffCts).toFixed(1).replace('.', ',')} c/l més barat. Indicatiu: són només {bd.days} dies de dades.
+                </Text>
+              ) : (
+                <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 6 }}>Millor dia per tombar: encara no hi ha prou dades per dir-ho amb fiabilitat.</Text>
+              );
+            })()}
+          </View>
+        ) : hist.length === 1 ? (
+          <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 4 }}>
+            Només hi ha un dia amb dades oficials ({hist[0].label}: {fmt(hist[0].price)} €). Amb més dies es dibuixarà l'evolució.
+          </Text>
+        ) : (
+          <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 4 }}>
+            El Ministeri no té preus d'aquesta benzinera per a aquest combustible els últims 14 dies.
+          </Text>
+        )}
+        {stats && stats.points >= 2 && (
+          <Text style={{ color: theme.textSoft, fontSize: 10, marginTop: 6 }}>
+            A més, l'app ha observat aquesta benzinera {stats.points} cops des del {fmtDate(stats.since)}: mín {fmt(stats.min)} · mitjana {fmt(stats.avg)} · màx {fmt(stats.max)} € (observacions en directe, no diàries).
+          </Text>
+        )}
+        </FadeInView>
+        )}
+      </View>
+      </FadeInView>
+
     </ScrollView>
   );
 }

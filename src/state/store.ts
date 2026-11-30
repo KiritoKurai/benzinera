@@ -36,7 +36,7 @@ interface AppState {
   favorites: string[]; // IDs d'estació
   discounts: UserDiscount[];
   mapFit: { ne: { lat: number; lon: number }; sw: { lat: number; lon: number }; tick: number } | null;
-  trip: { geometry: LatLon[]; distanceKm: number; durationMin: number; from: LatLon; to: LatLon; toLabel: string } | null; // trajecte actiu cap a una estació (no es persisteix)
+  trip: { geometry: LatLon[]; distanceKm: number; durationMin: number; from: LatLon; to: LatLon; toLabel: string; toId?: string } | null; // trajecte actiu cap a una estació (no es persisteix)
   location: LatLon | null;
   locationLabel: string | null;
   locationApproximate: boolean;
