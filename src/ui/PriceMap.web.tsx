@@ -42,7 +42,10 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
   const renderQueued = useRef(false);
   const [styleFallback, setStyleFallback] = useState(false);
   const iconsReady = useRef(false);
+  // Sempre l'última versió de renderAll (les crides diferides no han d'usar dades antigues)
+  const renderRef = useRef<(m: maplibregl.Map) => void>(() => {});
   onViewChangeRef.current = onViewChange;
+  renderRef.current = (m) => renderAll(m);
   onSelectRef.current = onSelectStation;
   byIdRef.current = new Map(stations.map((s) => [s.id, s]));
 
@@ -56,6 +59,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
       attributionControl: false,
     });
     styleRef.current = theme.mapStyle;
+    (window as any).__bzMap = map;
     map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-right');
     // Sense connexió l'estil remot no carrega: cau a un fons pla perquè les estacions segueixin visibles
     map.on('error', () => {
@@ -86,7 +90,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
       }
       void Promise.all(jobs).then(() => {
         iconsReady.current = true;
-        renderAll(map);
+        renderRef.current(map);
       });
     };
     ensureIcons();
@@ -96,7 +100,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
     }
     map.once('idle', () => {
       map.setPadding(paddingFor(map, trip, sheetMode));
-      renderAll(map);
+      renderRef.current(map);
       const c = map.getCenter();
       onViewChangeRef.current?.({ lat: c.lat, lon: c.lng }, map.getZoom());
     });
@@ -115,7 +119,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
       styleRef.current = theme.mapStyle;
       (map as any).__stationsBound = false;
       map.setStyle((theme.mapStyle.startsWith('{') ? JSON.parse(theme.mapStyle) : theme.mapStyle) as never);
-      map.once('styledata', () => renderAll(map));
+      map.once('styledata', () => renderRef.current(map));
       return;
     }
     renderAll(map);
@@ -129,7 +133,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
 
   function renderAll(map: maplibregl.Map) {
     if (!map || !map.isStyleLoaded()) {
-      if (map && !renderQueued.current) { renderQueued.current = true; map.once('idle', () => { renderQueued.current = false; renderAll(map); }); }
+      if (map && !renderQueued.current) { renderQueued.current = true; map.once('idle', () => { renderQueued.current = false; renderRef.current(map); }); }
       return;
     }
     // Font de la posició de l'usuari (punt DOM, com abans)
@@ -213,7 +217,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
           'text-optional': true,
         },
         paint: {
-          'text-color': ['case', ['==', ['get', 'cheap'], 1], theme.pillCheapText, theme.text],
+          'text-color': ['case', ['==', ['get', 'cheap'], 1], theme.dark ? '#5eead4' : '#0b6b4f', theme.text],
           'text-halo-color': theme.dark ? '#08121e' : '#ffffff',
           'text-halo-width': 2,
         },
@@ -231,7 +235,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
       map.on('mouseleave', 'stationsDots', () => { map.getCanvas().style.cursor = ''; });
     }
     // Colors del tema si canvien (tema clar/fosc): repinta
-    map.setPaintProperty('stationsPrices', 'text-color', ['case', ['==', ['get', 'cheap'], 1], theme.pillCheapText, theme.text]);
+    map.setPaintProperty('stationsPrices', 'text-color', ['case', ['==', ['get', 'cheap'], 1], theme.dark ? '#5eead4' : '#0b6b4f', theme.text]);
     map.setPaintProperty('stationsPrices', 'text-halo-color', theme.dark ? '#08121e' : '#ffffff');
 
     // Ajust de límits (trajecte): prioritari sobre el recentrat simple.
@@ -239,7 +243,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
     if (fitRequest && ft !== lastFit.current) {
       lastFit.current = ft;
       lastCenter.current = `${center.lat.toFixed(4)},${center.lon.toFixed(4)}`;
-      map.fitBounds([[fitRequest.sw.lon, fitRequest.sw.lat], [fitRequest.ne.lon, fitRequest.ne.lat]], { duration: 600 });
+      map.fitBounds([[fitRequest.sw.lon, fitRequest.sw.lat], [fitRequest.ne.lon, fitRequest.ne.lat]], { duration: 600, padding: { top: 190, bottom: 230, left: 36, right: 36 }, maxZoom: 16 });
       return;
     }
     const key = `${center.lat.toFixed(4)},${center.lon.toFixed(4)}`;

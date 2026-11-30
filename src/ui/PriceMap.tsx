@@ -7,8 +7,8 @@ import { FUEL_ICON_URI, FUEL_CHEAP_ICON_URI } from './fuelIcons';
 import { titleCase } from './components';
 
 const shortName = (n: string) => {
-  const t = titleCase(n).trim();
-  return t.length > 16 ? `${t.slice(0, 15).trimEnd()}…` : t;
+  const t = titleCase(n).replace(/\s+/g, ' ').trim();
+  return t.length > 16 ? `${t.slice(0, 15).replace(/[\s.]+$/, '')}…` : t;
 };
 
 export interface MapFitRequest { ne: LatLon; sw: LatLon; tick: number }
@@ -190,7 +190,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
             'text-optional': true,
           }}
           paint={{
-            'text-color': ['case', ['==', ['get', 'cheap'], 1], theme.pillCheapText, theme.text],
+            'text-color': ['case', ['==', ['get', 'cheap'], 1], theme.dark ? '#5eead4' : '#0b6b4f', theme.text],
             'text-halo-color': theme.dark ? '#08121e' : '#ffffff',
             'text-halo-width': 2,
           }}

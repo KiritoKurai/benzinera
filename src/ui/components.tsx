@@ -43,7 +43,10 @@ const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
 
 /** Majúscula inicial per paraula; articles i preposicions (de, del, la...) en minúscula, excepte la primera. */
 export function titleCase(s: string): string {
-  return s
+  // «Hospitalet de Llobregat (L')» (format del Ministeri) -> «L'Hospitalet de Llobregat»
+  const art = s.trim().match(/^(.*\S)\s*\((l'|el|la|les|els|los|las)\)$/i);
+  const base = art ? (art[2].endsWith("'") ? art[2] + art[1] : `${art[2]} ${art[1]}`) : s;
+  return base
     .toLowerCase()
     .split(' ')
     .map((w, i) => {

@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 const STATUS_INSET = Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? 24) : 0;
 import { useStore } from './src/state/store';
 import { resolveTheme } from './src/ui/theme';
+import { FadeInView } from './src/ui/motion';
 import { MapScreen } from './src/ui/MapScreen';
 import { ListScreen } from './src/ui/ListScreen';
 import { RoutesScreen } from './src/ui/RoutesScreen';
@@ -72,9 +73,9 @@ export default function App() {
       <View style={{ flex: 1 }}>
         {settings.livingBg && tab !== 'mapa' && <LivingBg theme={theme} />}
         {tab === 'mapa' && <MapScreen theme={theme} onShowList={() => setTab('llista')} />}
-        {tab === 'llista' && <ListScreen theme={theme} onShowMap={() => setTab('mapa')} />}
-        {tab === 'rutes' && <RoutesScreen theme={theme} onShowMap={() => setTab('mapa')} />}
-        {tab === 'ajustos' && <SettingsScreen theme={theme} />}
+        {tab === 'llista' && <FadeInView key="t-l" dy={14} duration={260} style={{ flex: 1 }}><ListScreen theme={theme} onShowMap={() => setTab('mapa')} /></FadeInView>}
+        {tab === 'rutes' && <FadeInView key="t-r" dy={14} duration={260} style={{ flex: 1 }}><RoutesScreen theme={theme} onShowMap={() => setTab('mapa')} /></FadeInView>}
+        {tab === 'ajustos' && <FadeInView key="t-a" dy={14} duration={260} style={{ flex: 1 }}><SettingsScreen theme={theme} /></FadeInView>}
       </View>
       <BottomNav tab={tab} onChange={setTab} theme={theme} />
     </View>

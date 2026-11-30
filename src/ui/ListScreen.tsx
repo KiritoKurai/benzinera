@@ -55,7 +55,7 @@ export function ListScreen({ theme, onShowMap }: { theme: Theme; onShowMap?: () 
       <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 54, paddingBottom: 96 }}>
         <Text style={[styles.h1, { color: theme.text }]}>Llista</Text>
         <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 2 }}>
-          {list.length === 300 && !brandFilter.trim() ? '300+' : list.length} estacions dins de {settings.radiusKm} km' · distàncies en línia recta' · {fuel.name}
+          {list.length === 300 && !brandFilter.trim() ? '300+' : list.length} estacions dins de {settings.radiusKm} km · distàncies en línia recta · {fuel.name}
         </Text>
         {!!error && list.length > 0 && (
           <View style={{ marginTop: 8, backgroundColor: theme.dark ? '#3d2c10' : '#fdf0d5', borderColor: theme.warn, borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 }}>

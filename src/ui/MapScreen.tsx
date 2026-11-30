@@ -7,7 +7,7 @@ import { bestStops } from '../data/suggestions';
 import { COMMON_FUELS } from '../data/fuelCatalog';
 import { searchPlace } from '../data/geocode';
 import { getDevicePosition } from './useLocation';
-import { haversineKm } from '../data/geo';
+import { haversineKm, distToPolylineKm } from '../data/geo';
 import { PriceMap } from './PriceMap';
 import { FadeInView, PressScale, Pulse } from './motion';
 
@@ -190,7 +190,9 @@ export function MapScreen({ theme, onShowList }: { theme: Theme; onShowList?: ()
     // TOTES les estacions del radi van al mapa com a icones individuals a la seva coordenada
     // (sense clústers ni límit; el motor del mapa només amaga TEXTOS de preu que xoquen).
     // El mapa mostra el preu EFECTIU si hi ha descomptes actius.
-    const mapStations = inRadius.map((s) => ({ ...s, price: active.length ? s.effectivePrice : s.price }));
+    // Durant una ruta només es mostren les benzineres a prop del traçat (evita el mur d'icones); la resta, al tancar la ruta.
+    const mapSrc = trip && trip.geometry.length > 1 ? pricedD.filter((s) => distToPolylineKm(s, trip.geometry) <= 1.5) : inRadius;
+    const mapStations = mapSrc.map((s) => ({ ...s, price: active.length ? s.effectivePrice : s.price }));
     const wider = [...inRadius].sort((a, b) => a.effectivePrice - b.effectivePrice)[0] ?? null;
     const discounted = inRadius
       .filter((s) => s.applied.length > 0)
@@ -200,7 +202,7 @@ export function MapScreen({ theme, onShowList }: { theme: Theme; onShowList?: ()
       corridorKm: settings.corridorKm,
     });
     return { near, avg, cheapest, cheapIds, routeMatches, mapStations, wider, discounted, suggestions };
-  }, [location, stations, active, settings.radiusKm, settings.corridorKm, settings.fillLitres, routes]);
+  }, [location, stations, active, settings.radiusKm, settings.corridorKm, settings.fillLitres, routes, trip]);
 
   const saving = analysis?.avg != null && analysis.cheapest ? analysis.avg - analysis.cheapest.effectivePrice : null;
   const fillLitres = useStore((st) => st.settings.fillLitres);
@@ -403,12 +405,14 @@ export function MapScreen({ theme, onShowList }: { theme: Theme; onShowList?: ()
         </View>
         {sheetMode !== 'collapsed' && (
           selected ? (
-          <StationDetail
-            theme={theme}
-            s={selected}
-            distKm={haversineKm(location, selected)}
-            onClose={() => setSelected(null)}
-          />
+          <FadeInView key={selected.id} dy={18} duration={240} style={{ flexShrink: 1 }}>
+            <StationDetail
+              theme={theme}
+              s={selected}
+              distKm={haversineKm(location, selected)}
+              onClose={() => setSelected(null)}
+            />
+          </FadeInView>
         ) : sheetMode === 'peek' ? (
           <View style={{ flexShrink: 1 }}>
             {analysis?.cheapest ? (
