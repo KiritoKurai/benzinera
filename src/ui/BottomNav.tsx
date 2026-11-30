@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, Animated } from 'react-native';
 import { elevation } from './components';
 import { FadeInView } from './motion';
-import { Svg, Path, Circle } from 'react-native-svg';
+import { Icon as Glyph, type IconName } from './icons';
 import type { Theme } from './theme';
 
 export type NavTab = 'mapa' | 'llista' | 'rutes' | 'ajustos';
@@ -10,44 +10,7 @@ export type NavTab = 'mapa' | 'llista' | 'rutes' | 'ajustos';
 // Alçades de la barra flotant: el full del mapa i el contingut de les pantalles hi deixen espai.
 export const NAV_CLEARANCE = 76;
 
-function Icon({ id, color, soft }: { id: NavTab; color: string; soft: string }) {
-  // Icones duotone: traç principal + detall en to suau (estil triat pel Gerard al Kakebo)
-  if (id === 'mapa')
-    return (
-      <Svg width={21} height={21} viewBox="0 0 24 24" fill="none">
-        <Path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6z" stroke={color} strokeWidth={1.8} strokeLinejoin="round" />
-        <Path d="M9 4v14M15 6v14" stroke={color} strokeWidth={1.8} opacity={0.45} />
-      </Svg>
-    );
-  if (id === 'llista')
-    return (
-      <Svg width={21} height={21} viewBox="0 0 24 24" fill="none">
-        <Path d="M8 6h13M8 12h13M8 18h13" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
-        <Circle cx={4} cy={6} r={1.4} fill={soft} />
-        <Circle cx={4} cy={12} r={1.4} fill={soft} />
-        <Circle cx={4} cy={18} r={1.4} fill={soft} />
-      </Svg>
-    );
-  if (id === 'rutes')
-    return (
-      <Svg width={21} height={21} viewBox="0 0 24 24" fill="none">
-        <Path d="M6 19c0-6 12-6 12-12" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
-        <Circle cx={6} cy={19} r={2} stroke={soft} strokeWidth={1.8} />
-        <Circle cx={18} cy={7} r={2} stroke={color} strokeWidth={1.8} />
-      </Svg>
-    );
-  return (
-    <Svg width={21} height={21} viewBox="0 0 24 24" fill="none">
-      <Circle cx={12} cy={12} r={3} stroke={color} strokeWidth={1.8} />
-      <Path
-        d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"
-        stroke={soft}
-        strokeWidth={1.6}
-        strokeLinecap="round"
-      />
-    </Svg>
-  );
-}
+const TAB_ICON: Record<NavTab, IconName> = { mapa: 'map', llista: 'list', rutes: 'route', ajustos: 'sliders' };
 
 const TABS: [NavTab, string][] = [
   ['mapa', 'Mapa'],
@@ -111,7 +74,7 @@ export function BottomNav({ tab, onChange, theme }: { tab: NavTab; onChange: (t:
             onPress={() => onChange(id)}
             style={({ pressed }) => [styles.tab, { opacity: pressed ? 0.7 : 1, transform: [{ scale: pressed ? 0.94 : 1 }] }]}
           >
-            <Icon id={id} color={color} soft={on ? theme.accent : theme.textSoft} />
+            <Glyph name={TAB_ICON[id]} size={21} color={color} />
             {on && (
               <FadeInView dy={0} duration={200}>
                 <Text style={{ color, fontSize: 12, fontWeight: '800' }}>{label}</Text>

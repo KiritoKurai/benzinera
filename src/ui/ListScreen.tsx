@@ -12,6 +12,7 @@ import { FadeInView, PressScale } from './motion';
 import { formatAge } from './formatAge';
 import { useBackLayer } from './useBackLayer';
 import type { Theme } from './theme';
+import { Icon } from './icons';
 
 type Sort = 'efectiu' | 'preu' | 'dist';
 type Row = PricedStation & { distKm: number };
@@ -70,10 +71,12 @@ const StationRow = React.memo(function StationRow({
       >
         <Text style={{ color: first ? theme.accent : theme.textSoft, fontSize: 12, width: 24, fontWeight: '800' }}>{index + 1}</Text>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: theme.text, fontWeight: '700', fontSize: 14 }} numberOfLines={1}>
-            {fav ? <Text style={{ color: theme.accent }}>★ </Text> : null}
-            {titleCase(s.rotulo)} · {titleCase(s.municipio)}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            {fav && <Icon name="starFill" size={14} color={theme.gold} />}
+            <Text style={{ color: theme.text, fontWeight: '700', fontSize: 14, flexShrink: 1 }} numberOfLines={1}>
+              {titleCase(s.rotulo)} · {titleCase(s.municipio)}
+            </Text>
+          </View>
           <Text style={{ color: closed ? theme.warn : theme.textSoft, fontSize: 11.5, marginTop: 2 }} numberOfLines={1}>
             {parts.join(' · ')}
             {s.saldoCts > 0 ? ` · +${s.saldoCts} c/l saldo` : ''}
@@ -169,7 +172,7 @@ export function ListScreen({ theme, onShowMap }: { theme: Theme; onShowMap?: () 
         <Chip theme={theme} label="Distància" on={sort === 'dist'} onPress={() => setSort('dist')} />
         <Chip theme={theme} label="Oberta ara" on={onlyOpen} onPress={() => setOnlyOpen(!onlyOpen)} />
         <Chip theme={theme} label="24 h" on={only24h} onPress={() => setOnly24h(!only24h)} />
-        <Chip theme={theme} label={`★ Favorites${favorites.length ? ` (${favorites.length})` : ''}`} on={onlyFav} onPress={() => setOnlyFav(!onlyFav)} />
+        <Chip theme={theme} label={`Favorites${favorites.length ? ` (${favorites.length})` : ''}`} on={onlyFav} onPress={() => setOnlyFav(!onlyFav)} />
       </ScrollView>
       <View style={[styles.search, { borderColor: theme.cardBorder, backgroundColor: theme.card }]}>
         <TextInput
@@ -183,7 +186,7 @@ export function ListScreen({ theme, onShowMap }: { theme: Theme; onShowMap?: () 
         />
         {query.length > 0 && (
           <Pressable onPress={() => setQuery('')} hitSlop={10} accessibilityLabel="Esborra el filtre">
-            <Text style={{ color: theme.textSoft, fontSize: 15, fontWeight: '700' }}>✕</Text>
+            <Icon name="close" size={17} color={theme.textSoft} />
           </Pressable>
         )}
       </View>

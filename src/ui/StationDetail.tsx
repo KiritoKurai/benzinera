@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, Linking, Platform, ScrollView, Animated } from 'react-native';
 import type { Theme } from './theme';
+import { Icon } from './icons';
 import type { PricedStation } from '../data/discounts';
 import { useStore } from '../state/store';
 import { routeTrip } from '../data/routing';
@@ -73,11 +74,11 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap, scrollEnab
         <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
           <PressScale onPress={() => useStore.getState().toggleFavorite(s.id)} hitSlop={10} scaleTo={0.8}>
             <Pop trigger={fav}>
-              <Text style={{ fontSize: 19, color: fav ? theme.accent : theme.textSoft }}>{fav ? '★' : '☆'}</Text>
+              <Icon name={fav ? 'starFill' : 'star'} size={23} color={fav ? theme.gold : theme.textSoft} />
             </Pop>
           </PressScale>
           <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Tanca la fitxa" style={({ pressed }) => [styles.closeBtn, { backgroundColor: theme.surfaceAlt, opacity: pressed ? 0.6 : 1 }]}>
-            <Text style={{ color: theme.textSoft, fontWeight: '800', fontSize: 13 }}>✕</Text>
+            <Icon name="close" size={16} color={theme.textSoft} />
           </Pressable>
         </View>
       </View>
@@ -170,7 +171,7 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap, scrollEnab
             }
           }}
         >
-          <Text style={{ color: theme.accentOn, fontWeight: '800', fontSize: 13.5 }}>Guia'm ↗</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Icon name="nav" size={16} color={theme.accentOn} accent={theme.accentOn} /><Text style={{ color: theme.accentOn, fontWeight: '800', fontSize: 13.5 }}>Guia'm</Text></View>
         </Pressable>
       </View>
       </FadeInView>
@@ -213,7 +214,7 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap, scrollEnab
         >
           <Text style={{ color: theme.text, fontSize: 13.5, fontWeight: '800', flex: 1 }}>Evolució del preu</Text>
           <Text style={{ color: theme.accent, fontSize: 12.5, fontWeight: '800' }}>{showHist ? 'Amaga' : 'Mostra'}</Text>
-          <Animated.Text style={{ color: theme.accent, fontSize: 12, marginLeft: 6, transform: [{ rotate: chev.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] }) }] }}>▾</Animated.Text>
+          <Animated.View style={{ marginLeft: 4, transform: [{ rotate: chev.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] }) }] }}><Icon name="chevronDown" size={17} color={theme.accent} /></Animated.View>
         </Pressable>
         {showHist && (
         <FadeInView dy={-6} duration={220}>

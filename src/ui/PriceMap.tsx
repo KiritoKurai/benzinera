@@ -26,6 +26,8 @@ interface Props {
   fitRequest?: MapFitRequest | null; // ajusta la vista a un traçat
   focus?: (LatLon & { tick: number }) | null; // centra una estació concreta (fitxa oberta)
   selectedId?: string | null; // estació de la fitxa oberta: es destaca amb un halo
+  viewPadding?: { top: number; bottom: number }; // zona del mapa que queda visible (entre capçalera i full)
+  followZoom?: number; // zoom en recentrar (botó ◎ o cerca)
 }
 
 /**
@@ -34,25 +36,34 @@ interface Props {
  * centenars d'estacions sense views per marcador. Si les etiquetes de preu xoquen,
  * el motor en descarta algunes de text, però el punt de cada estació queda sempre.
  */
-export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, sheetMode, onSelectStation, followTick, fitRequest, focus, selectedId }: Props) {
+export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, sheetMode, onSelectStation, followTick, fitRequest, focus, selectedId, viewPadding, followZoom }: Props) {
   const camRef = useRef<CameraRef>(null);
+  const padRef = useRef(viewPadding);
+  padRef.current = viewPadding;
+  const pad = () => ({ top: (padRef.current?.top ?? 90) + 10, bottom: (padRef.current?.bottom ?? 220) + 10, left: 0, right: 0 });
   const byId = useMemo(() => new Map(stations.map((s) => [s.id, s])), [stations]);
 
   // La càmera segueix el centre quan canvia (cerca, recentrar); conserva el zoom de l'usuari.
   useEffect(() => {
-    // API v11: { center, duration } (abans s'hi passava centerCoordinate/animationDuration i la càmera no es movia)
-    camRef.current?.flyTo?.({ center: [center.lon, center.lat], duration: 650, easing: 'fly' });
-  }, [followTick, center.lat, center.lon]);
+    // API v11: { center, duration }. El padding fa que el punt quedi al MIG de la zona visible
+    // (no amagat sota el full ni sota la capçalera).
+    camRef.current?.easeTo?.({ center: [center.lon, center.lat], duration: 500, easing: 'ease', padding: pad() });
+  }, [center.lat, center.lon]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Botó de recentrar / cerca: vola fins al punt i hi fa zoom.
+  useEffect(() => {
+    if (!followTick) return;
+    camRef.current?.flyTo?.({ center: [center.lon, center.lat], zoom: followZoom ?? 15.2, duration: 900, easing: 'fly', padding: pad() });
+  }, [followTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Fitxa oberta: porta l'estació a la part visible del mapa (per sobre del full inferior).
   useEffect(() => {
     if (!focus) return;
-    const h = Dimensions.get('window').height;
     camRef.current?.easeTo?.({
       center: [focus.lon, focus.lat],
       duration: 550,
       easing: 'ease',
-      padding: { top: 170, bottom: Math.round(h * 0.55), left: 0, right: 0 },
+      padding: pad(),
     });
   }, [focus?.tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -63,10 +74,8 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
       [fitRequest.sw.lon, fitRequest.sw.lat, fitRequest.ne.lon, fitRequest.ne.lat],
       {
         padding: trip
-          ? { top: 190, bottom: 200, left: 36, right: 36 }
-          : sheetMode === 'collapsed'
-            ? { top: 170, bottom: 120, left: 28, right: 28 }
-            : { top: 170, bottom: Math.round(h * 0.55), left: 28, right: 28 },
+          ? { top: (padRef.current?.top ?? 90) + 40, bottom: 200, left: 36, right: 36 }
+          : { ...pad(), top: pad().top + 30, bottom: pad().bottom + 30, left: 28, right: 28 },
         duration: 650,
       },
     );
@@ -107,11 +116,16 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
       logo={false}
     >
       <Images images={theme.dark ? { bzPump: FUEL_ICON_DARK_URI, bzPumpCheap: FUEL_CHEAP_ICON_DARK_URI } : { bzPump: FUEL_ICON_LIGHT_URI, bzPumpCheap: FUEL_CHEAP_ICON_LIGHT_URI }} />
-      <Camera ref={camRef} initialViewState={{ center: [center.lon, center.lat], zoom: 12.4, padding: { top: 150, bottom: 320 } }} />
+      <Camera ref={camRef} initialViewState={{ center: [center.lon, center.lat], zoom: 13, padding: pad() }} />
       <GeoJSONSource
         id="loc"
         data={{ type: 'Feature', geometry: { type: 'Point', coordinates: [center.lon, center.lat] }, properties: {} }}
       >
+        <Layer
+          id="locHalo"
+          type="circle"
+          paint={{ 'circle-radius': 18, 'circle-color': theme.dark ? '#60a5fa' : '#2563eb', 'circle-opacity': 0.18 }}
+        />
         <Layer
           id="locDot"
           type="circle"

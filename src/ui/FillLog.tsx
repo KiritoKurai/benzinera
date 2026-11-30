@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, TextInput, Pressable, Alert, Keyboard, Platform } from 'react-native';
 import type { Theme } from './theme';
+import { Icon } from './icons';
 import { useStore } from '../state/store';
 import { loadFills, saveFills, consumptionL100, spendByMonth, type Fill } from '../data/fillLog';
 import { Chip } from './components';
@@ -118,7 +119,7 @@ export function FillLog({ theme }: { theme: Theme }) {
                 {new Date(f.ts).toLocaleDateString('ca-ES')} · {f1(f.litres)} l · {f2(f.totalEur)} € · {Math.round(f.odometerKm)} km{f.full ? '' : ' · parcial'}
               </Text>
               <Pressable onPress={() => remove(f)} hitSlop={10} accessibilityLabel="Esborra ompliment">
-                <Text style={{ color: theme.textSoft, fontSize: 14 }}>✕</Text>
+                <Icon name="close" size={16} color={theme.textSoft} />
               </Pressable>
             </View>
           ))}
