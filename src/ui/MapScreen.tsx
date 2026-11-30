@@ -200,9 +200,10 @@ export function MapScreen({ theme, onShowList }: { theme: Theme; onShowList?: ()
     const suggestions = bestStops(pricedD, location, routes, avg, {
       fillLitres: settings.fillLitres,
       corridorKm: settings.corridorKm,
+      consumptionL100: settings.consumptionL100,
     });
     return { near, avg, cheapest, cheapIds, routeMatches, mapStations, wider, discounted, suggestions };
-  }, [location, stations, active, settings.radiusKm, settings.corridorKm, settings.fillLitres, routes, trip]);
+  }, [location, stations, active, settings.radiusKm, settings.corridorKm, settings.fillLitres, settings.consumptionL100, routes, trip]);
 
   const saving = analysis?.avg != null && analysis.cheapest ? analysis.avg - analysis.cheapest.effectivePrice : null;
   const fillLitres = useStore((st) => st.settings.fillLitres);
@@ -570,10 +571,11 @@ export function MapScreen({ theme, onShowList }: { theme: Theme; onShowList?: ()
                 {analysis.suggestions.slice(0, 1).map((g) => (
                   <Pressable key={g.station.id} onPress={() => setSelected(g.station)}>
                     <Text style={[styles.sugBody, { color: theme.textSoft }]}>
-                      Omplint {settings.fillLitres} l a {titleCase(g.station.rotulo)} costa{' '}
-                      <Text style={{ color: theme.accent, fontWeight: '800' }}>{g.grossSaving.toFixed(2).replace('.', ',')} € menys</Text> que al
-                      preu mitjà de la zona (8 km){g.kind === 'ruta' ? ` i et queda a la ruta ${g.routeName}` : ''}. Comparació de preus,
-                      sense comptar el desplaçament.
+                      Omplint {settings.fillLitres} l a {titleCase(g.station.rotulo)}: estalvi net estimat{' '}
+                      <Text style={{ color: theme.accent, fontWeight: '800' }}>~{g.netSaving.toFixed(2).replace('.', ',')} €</Text>
+                      {g.kind === 'ruta' ? ` (a la ruta ${g.routeName})` : ''}. Són {g.grossSaving.toFixed(2).replace('.', ',')} € menys que el preu
+                      mitjà de 8 km, menys ~{g.detourCost.toFixed(2).replace('.', ',')} € dels ~{Math.round(g.extraKm)} km extra (estimació amb
+                      {settings.consumptionL100 === 7 ? ' consum per defecte' : ` ${String(settings.consumptionL100).replace('.', ',')} l/100 km`}).
                     </Text>
                   </Pressable>
                 ))}

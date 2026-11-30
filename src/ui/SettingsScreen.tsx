@@ -268,6 +268,13 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
           <Chip key={l} theme={theme} label={`${l} l`} on={settings.fillLitres === l} onPress={() => useStore.getState().setFill(l)} />
         ))}
       </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+        <Text style={{ color: theme.text, fontSize: 12.5, flex: 1 }}>Consum del cotxe (per calcular l'estalvi net)</Text>
+        {[5, 6, 7, 8, 9].map((c) => (
+          <Chip key={c} theme={theme} label={`${c} l`} on={settings.consumptionL100 === c} onPress={() => useStore.getState().setConsumption(c)} />
+        ))}
+      </View>
+      <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 2 }}>Litres cada 100 km. Per defecte 7; és una estimació fins que registris ompliments reals.</Text>
 
       <Text style={[styles.h2, { color: theme.text }]}>Radi del mapa i la llista</Text>
       <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 2 }}>La targeta "a prop teu" sempre mira 8 km; aquest radi és per veure més lluny al mapa.</Text>
