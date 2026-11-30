@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Dimensions, StyleSheet, Text, View } from 'react-native';
-import { Map as MLMap, Camera, GeoJSONSource, Images, Layer } from '@maplibre/maplibre-react-native';
+import { Map as MLMap, Camera, GeoJSONSource, Images, Layer, type CameraRef } from '@maplibre/maplibre-react-native';
 import type { LatLon, Station } from '../data/types';
 import type { Theme } from './theme';
 import { FUEL_ICON_URI, FUEL_CHEAP_ICON_URI } from './fuelIcons';
@@ -24,6 +24,8 @@ interface Props {
   onSelectStation?: (s: Station) => void;
   followTick?: number; // puja quan cal recentrar (botó ◎ o cerca)
   fitRequest?: MapFitRequest | null; // ajusta la vista a un traçat
+  focus?: (LatLon & { tick: number }) | null; // centra una estació concreta (fitxa oberta)
+  selectedId?: string | null; // estació de la fitxa oberta: es destaca amb un halo
 }
 
 /**
@@ -32,14 +34,27 @@ interface Props {
  * centenars d'estacions sense views per marcador. Si les etiquetes de preu xoquen,
  * el motor en descarta algunes de text, però el punt de cada estació queda sempre.
  */
-export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, sheetMode, onSelectStation, followTick, fitRequest }: Props) {
-  const camRef = useRef<any>(null);
+export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, sheetMode, onSelectStation, followTick, fitRequest, focus, selectedId }: Props) {
+  const camRef = useRef<CameraRef>(null);
   const byId = useMemo(() => new Map(stations.map((s) => [s.id, s])), [stations]);
 
   // La càmera segueix el centre quan canvia (cerca, recentrar); conserva el zoom de l'usuari.
   useEffect(() => {
-    camRef.current?.flyTo?.({ centerCoordinate: [center.lon, center.lat], animationDuration: 500 });
+    // API v11: { center, duration } (abans s'hi passava centerCoordinate/animationDuration i la càmera no es movia)
+    camRef.current?.flyTo?.({ center: [center.lon, center.lat], duration: 650, easing: 'fly' });
   }, [followTick, center.lat, center.lon]);
+
+  // Fitxa oberta: porta l'estació a la part visible del mapa (per sobre del full inferior).
+  useEffect(() => {
+    if (!focus) return;
+    const h = Dimensions.get('window').height;
+    camRef.current?.easeTo?.({
+      center: [focus.lon, focus.lat],
+      duration: 550,
+      easing: 'ease',
+      padding: { top: 170, bottom: Math.round(h * 0.55), left: 0, right: 0 },
+    });
+  }, [focus?.tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!fitRequest) return;
@@ -48,11 +63,11 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
       [fitRequest.sw.lon, fitRequest.sw.lat, fitRequest.ne.lon, fitRequest.ne.lat],
       {
         padding: trip
-          ? { paddingTop: 190, paddingBottom: 320, paddingLeft: 36, paddingRight: 36 }
+          ? { top: 190, bottom: 200, left: 36, right: 36 }
           : sheetMode === 'collapsed'
-            ? { paddingTop: 170, paddingBottom: 100, paddingLeft: 28, paddingRight: 28 }
-            : { paddingTop: 170, paddingBottom: Math.round(h * 0.62), paddingLeft: 28, paddingRight: 28 },
-        animationDuration: 600,
+            ? { top: 170, bottom: 120, left: 28, right: 28 }
+            : { top: 170, bottom: Math.round(h * 0.55), left: 28, right: 28 },
+        duration: 650,
       },
     );
   }, [fitRequest?.tick, !!trip]);
@@ -64,10 +79,10 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
         type: 'Feature' as const,
         id: s.id,
         geometry: { type: 'Point' as const, coordinates: [s.lon, s.lat] },
-        properties: { sid: s.id, name: shortName(s.rotulo || ''), price: s.price.toFixed(3).replace('.', ','), sort: Math.round(s.price * 1000), cheap: cheapestIds.has(s.id) ? 1 : 0 },
+        properties: { sid: s.id, name: shortName(s.rotulo || ''), price: s.price.toFixed(3).replace('.', ','), sort: Math.round(s.price * 1000), cheap: cheapestIds.has(s.id) ? 1 : 0, sel: s.id === selectedId ? 1 : 0 },
       })),
     }),
-    [stations, cheapestIds],
+    [stations, cheapestIds, selectedId],
   );
 
   // Sense connexió l'estil remot no carrega: fons pla perquè les estacions segueixin visibles
@@ -228,13 +243,32 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
             'text-halo-width': 2,
           }}
         />
+        {/* Halo de l'estació seleccionada (fitxa oberta) */}
+        <Layer
+          id="stationsSelHalo"
+          type="circle"
+          filter={['==', ['get', 'sel'], 1]}
+          paint={{
+            'circle-radius': 22,
+            'circle-color': theme.accent,
+            'circle-opacity': 0.22,
+            'circle-stroke-width': 2,
+            'circle-stroke-color': theme.accent,
+          }}
+        />
         {/* Icona de surtidor a la coordenada exacta de cada estació (asset local: també amb mapa pla offline). */}
         <Layer
           id="stationsDots"
           type="symbol"
           layout={{
             'icon-image': ['case', ['==', ['get', 'cheap'], 1], 'bzPumpCheap', 'bzPump'],
-            'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.42, 13, 0.55, 16, 0.68],
+            // zoom ha d'anar a l'interpolate de primer nivell; la mida de la seleccionada va a cada parada
+            'icon-size': [
+              'interpolate', ['linear'], ['zoom'],
+              10, ['case', ['==', ['get', 'sel'], 1], 0.56, 0.42],
+              13, ['case', ['==', ['get', 'sel'], 1], 0.72, 0.55],
+              16, ['case', ['==', ['get', 'sel'], 1], 0.88, 0.68],
+            ],
             'icon-allow-overlap': true,
             'icon-ignore-placement': false,
           }}

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, TextInput, Pressable } from 'react-native';
+import { View, Text, TextInput, Pressable, Alert, Keyboard, Platform } from 'react-native';
 import type { Theme } from './theme';
 import { useStore } from '../state/store';
 import { loadFills, saveFills, consumptionL100, spendByMonth, type Fill } from '../data/fillLog';
@@ -46,6 +46,16 @@ export function FillLog({ theme }: { theme: Theme }) {
     setLitres('');
     setEur('');
     setOdo('');
+    Keyboard.dismiss();
+  };
+
+  const remove = (f: Fill) => {
+    const doIt = () => persist(fills.filter((x) => x.id !== f.id));
+    if (Platform.OS === 'web') return doIt();
+    Alert.alert('Esborrar l\'ompliment?', `${new Date(f.ts).toLocaleDateString('ca-ES')} · ${f1(f.litres)} l · ${f2(f.totalEur)} €`, [
+      { text: 'Cancel·la', style: 'cancel' },
+      { text: 'Esborra', style: 'destructive', onPress: doIt },
+    ]);
   };
 
   const cons = consumptionL100(fills);
@@ -71,7 +81,7 @@ export function FillLog({ theme }: { theme: Theme }) {
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
         <TextInput value={litres} onChangeText={setLitres} placeholder="Litres" placeholderTextColor={theme.textSoft} keyboardType="decimal-pad" style={input} accessibilityLabel="Litres" />
         <TextInput value={eur} onChangeText={setEur} placeholder="Total €" placeholderTextColor={theme.textSoft} keyboardType="decimal-pad" style={input} accessibilityLabel="Import total en euros" />
-        <TextInput value={odo} onChangeText={setOdo} placeholder="Km totals" placeholderTextColor={theme.textSoft} keyboardType="number-pad" style={input} accessibilityLabel="Comptaquilòmetres" />
+        <TextInput value={odo} onChangeText={setOdo} placeholder={fills.length ? `Km (últim ${Math.round(Math.max(...fills.map((f) => f.odometerKm)))})` : 'Km totals'} placeholderTextColor={theme.textSoft} keyboardType="number-pad" style={input} accessibilityLabel="Comptaquilòmetres" />
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 }}>
         <Chip theme={theme} label={full ? 'Dipòsit ple ✓' : 'Parcial'} on={full} onPress={() => setFull(!full)} />
@@ -107,7 +117,7 @@ export function FillLog({ theme }: { theme: Theme }) {
               <Text style={{ color: theme.text, fontSize: 12, flex: 1 }}>
                 {new Date(f.ts).toLocaleDateString('ca-ES')} · {f1(f.litres)} l · {f2(f.totalEur)} € · {Math.round(f.odometerKm)} km{f.full ? '' : ' · parcial'}
               </Text>
-              <Pressable onPress={() => persist(fills.filter((x) => x.id !== f.id))} hitSlop={8} accessibilityLabel="Esborra ompliment">
+              <Pressable onPress={() => remove(f)} hitSlop={10} accessibilityLabel="Esborra ompliment">
                 <Text style={{ color: theme.textSoft, fontSize: 14 }}>✕</Text>
               </Pressable>
             </View>

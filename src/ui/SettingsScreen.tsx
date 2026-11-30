@@ -1,14 +1,16 @@
 import { enableAlerts, disableAlerts } from '../data/alerts';
 import { FillLog } from './FillLog';
 import React, { useState } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet, TextInput, Platform, ActivityIndicator } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet, TextInput, Platform, ActivityIndicator, Alert, Keyboard } from 'react-native';
+import { NAV_CLEARANCE } from './BottomNav';
 import { useStore } from '../state/store';
 import { THEMES, type Theme, ACCENTS } from './theme';
 import { COMMON_FUELS } from '../data/fuelCatalog';
 import { DISCOUNT_CATALOG, offerStatus, savedStatus } from '../data/discounts';
 import { checkAllWatchable, type SourceCheck } from '../data/sourceWatch';
 import { changedPrograms } from '../state/store';
-import { Chip } from './components';
+import { Chip, Toggle } from './components';
+import { Pop } from './motion';
 
 export function SettingsScreen({ theme }: { theme: Theme }) {
   const { settings, discounts, sourceChecks } = useStore();
@@ -17,6 +19,16 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
   const [customRotulo, setCustomRotulo] = useState('');
   const [customCts, setCustomCts] = useState('');
   const [customKind, setCustomKind] = useState<'instant' | 'saldo'>('instant');
+  const [customErr, setCustomErr] = useState<string | null>(null);
+  const [alertBusy, setAlertBusy] = useState(false);
+  const confirmRemoveDiscount = (id: string, program: string) => {
+    const doIt = () => useStore.getState().removeDiscount(id);
+    if (Platform.OS === 'web') return doIt();
+    Alert.alert('Treure el descompte?', `«${program}» deixarà d'aplicar-se als preus.`, [
+      { text: 'Cancel·la', style: 'cancel' },
+      { text: 'Treu', style: 'destructive', onPress: doIt },
+    ]);
+  };
   const [updBusy, setUpdBusy] = useState(false);
   const [updMsg, setUpdMsg] = useState<string | null>(null);
   const [srcBusy, setSrcBusy] = useState(false);
@@ -52,7 +64,7 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
   };
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: theme.bg }} contentContainerStyle={{ padding: 16, paddingTop: 54, paddingBottom: 150 }}>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingTop: 30, paddingBottom: NAV_CLEARANCE + 60 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
       <Text style={[styles.h1, { color: theme.text }]}>Ajustos</Text>
 
       <Text style={[styles.h2, { color: theme.text }]}>Disseny</Text>
@@ -64,14 +76,21 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
             <Pressable
               key={id}
               onPress={() => useStore.getState().setTheme(id)}
-              style={[styles.themeCard, { backgroundColor: t.bg, borderColor: on ? theme.accent : theme.cardBorder, borderWidth: on ? 2.5 : 1 }]}
+              style={({ pressed }) => [styles.themeCard, { backgroundColor: t.bg, borderColor: on ? theme.accent : theme.cardBorder, borderWidth: on ? 2 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] }]}
+              accessibilityState={{ selected: on }}
             >
-              <View style={{ flexDirection: 'row', gap: 5 }}>
-                <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: t.accent }} />
-                <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: t.chipOn }} />
-                <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: t.card, borderWidth: 1, borderColor: t.cardBorder }} />
+              {/* mini vista prèvia: una fila de preu tal com es veurà */}
+              <View style={{ backgroundColor: t.card, borderRadius: 12, padding: 9, borderWidth: 1, borderColor: t.cardBorder }}>
+                <View style={{ height: 6, width: '58%', borderRadius: 3, backgroundColor: t.textSoft, opacity: 0.5 }} />
+                <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 7 }}>
+                  <View style={{ height: 5, width: '40%', borderRadius: 3, backgroundColor: t.textSoft, opacity: 0.3, flex: 1 }} />
+                  <Text style={{ color: t.accent, fontWeight: '800', fontSize: 13, marginLeft: 8 }}>1,459</Text>
+                </View>
               </View>
-              <Text style={{ color: t.text, fontWeight: '700', fontSize: 13, marginTop: 8 }}>{t.name}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10 }}>
+                <Text style={{ color: t.text, fontWeight: '800', fontSize: 14, flex: 1 }}>{t.name}</Text>
+                {on && <Pop trigger={on}><View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: theme.accent, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: theme.accentOn, fontSize: 11, fontWeight: '900' }}>✓</Text></View></Pop>}
+              </View>
             </Pressable>
           );
         })}
@@ -79,23 +98,26 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14 }}>
         <Text style={{ color: theme.text, fontWeight: '700', fontSize: 13, flex: 1 }}>Automàtic (clar de dia, nit de nit)</Text>
-        <Pressable
-          onPress={() => useStore.getState().setThemeAuto(!settings.themeAuto)}
-          style={{ width: 46, height: 27, borderRadius: 14, justifyContent: 'center', padding: 3, backgroundColor: settings.themeAuto ? theme.accent : theme.cardBorder }}
-          accessibilityLabel="Tema automàtic"
-        >
-          <View style={{ width: 21, height: 21, borderRadius: 11, backgroundColor: '#fff', alignSelf: settings.themeAuto ? 'flex-end' : 'flex-start' }} />
-        </Pressable>
+        <Toggle theme={theme} value={!!settings.themeAuto} onChange={(v) => useStore.getState().setThemeAuto(v)} label="Tema automàtic" />
       </View>
 
       <Text style={[styles.h2, { color: theme.text }]}>Accent</Text>
-      <View style={{ flexDirection: 'row', gap: 12, marginTop: 8 }}>
+      <Text style={{ color: theme.textSoft, fontSize: 12.5, marginTop: 3 }}>Toca el seleccionat per tornar al color del tema.</Text>
+      <View style={{ flexDirection: 'row', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
         {ACCENTS.map((a) => {
           const on = settings.accentId === a.id;
           return (
-            <Pressable key={a.id} onPress={() => useStore.getState().setAccent(settings.accentId === a.id ? undefined : a.id)} accessibilityLabel={`Accent ${a.name}`}>
-              <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: a.color, borderWidth: on ? 3 : 0, borderColor: theme.text, alignItems: 'center', justifyContent: 'center' }}>
-                {on && <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: '#fff' }} />}
+            <Pressable
+              key={a.id}
+              onPress={() => useStore.getState().setAccent(settings.accentId === a.id ? undefined : a.id)}
+              accessibilityLabel={`Accent ${a.name}`}
+              accessibilityState={{ selected: on }}
+              style={({ pressed }) => ({ alignItems: 'center', transform: [{ scale: pressed ? 0.9 : 1 }] })}
+            >
+              <View style={{ width: 42, height: 42, borderRadius: 21, borderWidth: 2, borderColor: on ? (theme.dark ? a.onDark : a.color) : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: theme.dark ? a.onDark : a.color, alignItems: 'center', justifyContent: 'center' }}>
+                  {on && <Pop trigger={on}><Text style={{ color: '#fff', fontWeight: '900', fontSize: 14 }}>✓</Text></Pop>}
+                </View>
               </View>
               <Text style={{ color: theme.textSoft, fontSize: 10, textAlign: 'center', marginTop: 4 }}>{a.name}</Text>
             </Pressable>
@@ -108,13 +130,7 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
           <Text style={{ color: theme.text, fontWeight: '700', fontSize: 13 }}>Fons viu</Text>
           <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 1 }}>Llums càlides en moviment darrere les pantalles (fora del mapa)</Text>
         </View>
-        <Pressable
-          onPress={() => useStore.getState().setLivingBg(!settings.livingBg)}
-          style={{ width: 46, height: 27, borderRadius: 14, justifyContent: 'center', padding: 3, backgroundColor: settings.livingBg ? theme.accent : theme.cardBorder }}
-          accessibilityLabel="Fons viu"
-        >
-          <View style={{ width: 21, height: 21, borderRadius: 11, backgroundColor: '#fff', alignSelf: settings.livingBg ? 'flex-end' : 'flex-start' }} />
-        </Pressable>
+        <Toggle theme={theme} value={!!settings.livingBg} onChange={(v) => useStore.getState().setLivingBg(v)} label="Fons viu" />
       </View>
 
       <Text style={[styles.h2, { color: theme.text }]}>Combustible per defecte</Text>
@@ -153,7 +169,7 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
             </Text>
             )}
           </View>
-          <Pressable onPress={() => useStore.getState().removeDiscount(d.id)} hitSlop={8}>
+          <Pressable onPress={() => confirmRemoveDiscount(d.id, d.program)} hitSlop={10} accessibilityLabel={`Treu ${d.program}`}>
             <Text style={{ color: theme.textSoft, fontWeight: '700' }}>✕</Text>
           </Pressable>
         </View>
@@ -198,7 +214,7 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
                   })
                 }
               >
-                <Text style={{ color: theme.dark ? '#04222e' : '#fbe9d0', fontWeight: '800', fontSize: 11 }}>Afegeix</Text>
+                <Text style={{ color: theme.chipOnText, fontWeight: '800', fontSize: 11 }}>Afegeix</Text>
               </Pressable>
             )}
           </View>
@@ -235,7 +251,7 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
           placeholderTextColor={theme.textSoft}
           value={customCts}
           onChangeText={setCustomCts}
-          keyboardType="numeric"
+          keyboardType="decimal-pad"
         />
         <Chip theme={theme} label="Immediat" on={customKind === 'instant'} onPress={() => setCustomKind('instant')} />
         <Chip theme={theme} label="Saldo" on={customKind === 'saldo'} onPress={() => setCustomKind('saldo')} />
@@ -243,7 +259,11 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
           style={[styles.addBtn, { backgroundColor: theme.chipOn }]}
           onPress={() => {
             const cts = Number(customCts.replace(',', '.'));
-            if (!customProgram.trim() || !customRotulo.trim() || !Number.isFinite(cts) || cts <= 0) return;
+            if (!customProgram.trim()) return setCustomErr('Posa un nom al descompte.');
+            if (!customRotulo.trim()) return setCustomErr('Indica el ròtul de la benzinera (p. ex. CEPSA).');
+            if (!Number.isFinite(cts) || cts <= 0 || cts > 100) return setCustomErr('Indica els cèntims per litre (p. ex. 5).');
+            setCustomErr(null);
+            Keyboard.dismiss();
             useStore.getState().addDiscount({
               id: `d${Date.now()}`,
               program: customProgram.trim(),
@@ -257,9 +277,10 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
             setCustomProgram(''); setCustomRotulo(''); setCustomCts('');
           }}
         >
-          <Text style={{ color: theme.dark ? '#04222e' : '#fbe9d0', fontWeight: '800', fontSize: 13 }}>Afegeix</Text>
+          <Text style={{ color: theme.chipOnText, fontWeight: '800', fontSize: 13 }}>Afegeix</Text>
         </Pressable>
       </View>
+      {customErr && <Text style={{ color: theme.warn, fontSize: 12, marginTop: 6 }}>{customErr}</Text>}
 
       <Text style={[styles.h2, { color: theme.text }]}>Càlcul d'estalvi</Text>
       <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 2 }}>
@@ -286,9 +307,12 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 }}>
         <Chip
           theme={theme}
-          label={settings.alertsOn ? 'Alertes activades ✓' : 'Activa les alertes'}
+          label={alertBusy ? 'Un moment…' : settings.alertsOn ? 'Alertes activades ✓' : 'Activa les alertes'}
           on={!!settings.alertsOn}
           onPress={async () => {
+            if (alertBusy) return;
+            setAlertBusy(true);
+            try {
             if (settings.alertsOn) {
               await disableAlerts();
               useStore.getState().setAlertsOn(false);
@@ -297,6 +321,9 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
               const e = await enableAlerts();
               setAlertErr(e);
               if (!e) useStore.getState().setAlertsOn(true);
+            }
+            } finally {
+              setAlertBusy(false);
             }
           }}
         />
@@ -331,7 +358,7 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
             disabled={updBusy}
             onPress={checkUpdate}
           >
-            <Text style={{ color: theme.dark ? '#04222e' : '#fbe9d0', fontWeight: '800', fontSize: 14 }}>
+            <Text style={{ color: theme.chipOnText, fontWeight: '800', fontSize: 14 }}>
               {updBusy ? 'Comprovant…' : 'Cerca actualitzacions'}
             </Text>
           </Pressable>
@@ -393,10 +420,10 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
 }
 
 const styles = StyleSheet.create({
-  h1: { fontSize: 22, fontWeight: '800' },
-  h2: { fontSize: 14, fontWeight: '700', marginTop: 22 },
-  themeCard: { flex: 1, borderRadius: 14, padding: 12 },
-  discRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 12, padding: 10, marginTop: 8 },
-  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 7, fontSize: 12.5 },
-  addBtn: { borderRadius: 10, paddingHorizontal: 14, paddingVertical: 9 },
+  h1: { fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
+  h2: { fontSize: 16, fontWeight: '800', marginTop: 28, letterSpacing: -0.2 },
+  themeCard: { flex: 1, borderRadius: 18, padding: 14 },
+  discRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 16, padding: 12, marginTop: 8 },
+  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, fontSize: 13.5 },
+  addBtn: { borderRadius: 12, paddingHorizontal: 15, paddingVertical: 10, alignItems: 'center' },
 });

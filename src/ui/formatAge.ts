@@ -2,7 +2,7 @@
 export function formatAge(fetchedAt: number, now = Date.now()): string | null {
   if (!Number.isFinite(fetchedAt) || fetchedAt <= 0) return null;
   const min = Math.round((now - fetchedAt) / 60000);
-  if (min < 0) return 'ara mateix';
+  if (min < 1) return 'ara mateix';
   if (min < 90) return `fa ${min} min`;
   const h = Math.round(min / 60);
   if (h < 23) return `fa ${h} h`;
