@@ -202,12 +202,30 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
         },
       });
       map.addLayer({
+        id: 'stationsNames',
+        type: 'symbol',
+        source: 'stations',
+        minzoom: 12,
+        layout: {
+          'text-font': ['Noto Sans Bold'],
+          'text-field': ['get', 'name'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 12, 9.5, 14, 11, 17, 12.5],
+          'symbol-sort-key': ['get', 'sort'],
+          'text-max-width': 8,
+          'text-offset': [0, -1.6],
+          'text-anchor': 'bottom',
+          'text-allow-overlap': false,
+          'text-optional': true,
+        },
+        paint: { 'text-color': theme.dark ? '#b8c7d9' : '#475569', 'text-halo-color': theme.dark ? '#08121e' : '#ffffff', 'text-halo-width': 2 },
+      });
+      map.addLayer({
         id: 'stationsPrices',
         type: 'symbol',
         source: 'stations',
         layout: {
           'text-font': ['Noto Sans Bold'],
-          'text-field': ['step', ['zoom'], ['get', 'price'], 13, ['concat', ['get', 'name'], '\n', ['get', 'price']]],
+          'text-field': ['get', 'price'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10, 14, 12, 17, 13.5],
           'symbol-sort-key': ['get', 'sort'],
           'text-max-width': 9,

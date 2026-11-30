@@ -168,6 +168,28 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
             'icon-ignore-placement': true,
           }}
         />
+        {/* Nom (zoom >= 12) en capa pròpia SOTA la del preu: el preu sempre guanya la col·lisió i les més barates passen primer (sort-key). */}
+        <Layer
+          id="stationsNames"
+          type="symbol"
+          minzoom={12}
+          layout={{
+            'text-font': ['Noto Sans Bold'],
+            'text-field': ['get', 'name'],
+            'text-size': ['interpolate', ['linear'], ['zoom'], 12, 9.5, 14, 11, 17, 12.5],
+            'text-offset': [0, -1.6],
+            'text-anchor': 'bottom',
+            'text-max-width': 8,
+            'symbol-sort-key': ['get', 'sort'],
+            'text-allow-overlap': false,
+            'text-optional': true,
+          }}
+          paint={{
+            'text-color': theme.dark ? '#b8c7d9' : '#475569',
+            'text-halo-color': theme.dark ? '#08121e' : '#ffffff',
+            'text-halo-width': 2,
+          }}
+        />
         {/* Preu (i nom a partir de zoom 13) sota la icona. Les més barates guanyen les col·lisions (sort-key); el motor amaga el text que xoca, mai la icona. */}
         <Layer
           id="stationsPrices"
@@ -175,13 +197,7 @@ export function PriceMap({ theme, center, stations, cheapestIds, routes, trip, s
           minzoom={11}
           layout={{
             'text-font': ['Noto Sans Bold'],
-            'text-field': [
-              'step',
-              ['zoom'],
-              ['get', 'price'],
-              13,
-              ['concat', ['get', 'name'], '\n', ['get', 'price']],
-            ],
+            'text-field': ['get', 'price'],
             'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10, 14, 12, 17, 13.5],
             'text-offset': [0, 1.5],
             'text-anchor': 'top',
