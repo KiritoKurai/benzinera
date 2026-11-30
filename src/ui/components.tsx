@@ -8,11 +8,16 @@ export function Chip({ theme, label, on, onPress }: { theme: Theme; label: strin
   return (
     <Pressable
       onPress={onPress}
-      style={[
+      accessibilityRole="button"
+      accessibilityState={{ selected: on }}
+      hitSlop={{ top: 6, bottom: 6 }}
+      style={({ pressed }) => [
         styles.chip,
         {
           backgroundColor: on ? theme.chipOn : theme.chip,
           borderColor: on ? theme.chipOn : theme.cardBorder,
+          opacity: pressed ? 0.75 : 1,
+          transform: [{ scale: pressed ? 0.95 : 1 }],
         },
       ]}
     >
@@ -62,7 +67,7 @@ export function titleCase(s: string): string {
 
 const styles = StyleSheet.create({
   chip: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 16, borderWidth: 1, marginRight: 6 },
-  chipText: { fontSize: 12, fontWeight: '600' },
+  chipText: { fontSize: 12.5, fontWeight: '600' },
   card: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 14, padding: 12, borderWidth: 1, marginTop: 8 },
   price: { fontSize: 21, fontWeight: '800' },
   name: { fontSize: 13.5, fontWeight: '700' },

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform } from 'react-native';
 import type { LatLon } from '../data/types';
 
@@ -60,11 +60,14 @@ async function lastKnown(Location: ExpoLoc, maxAgeMs: number, maxAccM: number): 
 
 let seq = 0; // token monotònic: una resposta tardana mai no pisa un fix més nou
 
-export function useDeviceLocation(): LocState {
+export function useDeviceLocation(): LocState & { retry: () => void } {
   const [state, setState] = useState<LocState>({ status: 'pending' });
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((a) => a + 1), []);
   useEffect(() => {
     let cancelled = false;
     const my = ++seq;
+    setState((cur) => (cur.status === 'ok' ? cur : { status: 'pending' }));
     (async () => {
       try {
         if (Platform.OS === 'web') {
@@ -98,8 +101,8 @@ export function useDeviceLocation(): LocState {
       }
     })();
     return () => { cancelled = true; };
-  }, []);
-  return state;
+  }, [attempt]);
+  return useMemo(() => ({ ...state, retry }), [state, retry]);
 }
 
 /** Posició fresca del dispositiu (per al botó de recentrar). null si no es pot; MAI una posició vella. */

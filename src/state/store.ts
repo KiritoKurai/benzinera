@@ -12,6 +12,8 @@ import { recordSnapshot } from '../data/history';
 const PROVINCES = require('../assets/provinces.json') as ProvinceShape[];
 
 const DATASET_TTL_MS = 15 * 60 * 1000; // els preus es van actualitzant al llarg del dia
+const OFFLINE_KEEP_MS = 7 * 24 * 3600 * 1000; // còpia offline: com a molt una setmana
+const OFFLINE_MAX_SETS = 8; // i poques províncies (AsyncStorage té límit per entrada)
 const NEIGHBOR_KM = 30; // províncies veïnes si som a prop de la frontera
 
 interface Settings {
@@ -64,7 +66,7 @@ interface AppState {
   addDiscount: (d: UserDiscount) => void;
   removeDiscount: (id: string) => void;
   setSourceCheck: (c: SourceCheck) => void;
-  refresh: () => Promise<void>;
+  refresh: (force?: boolean) => Promise<void>;
 }
 
 export function currentFuel(settings: Settings): FuelProduct {
@@ -87,10 +89,14 @@ const PERSIST_KEY = 'benzinera:v2';
 
 async function persist(get: () => AppState) {
   const { settings, routes, favorites, discounts, sourceChecks, datasets } = get();
-  // Datasets recents persistits: l'app obre amb preus encara que no hi hagi connexió.
-  // Només els no caducats per no inflar l'emmagatzematge.
-  const fresh = Object.fromEntries(Object.entries(datasets).filter(([, d]) => Date.now() - d.fetchedAt < DATASET_TTL_MS));
-  await AsyncStorage.setItem(PERSIST_KEY, JSON.stringify({ settings, routes, favorites, discounts, sourceChecks, datasets: fresh })).catch(() => {});
+  // Còpia offline: els datasets del combustible actiu (els més recents, com a molt d'una setmana).
+  // Abans només es guardaven els de <15 min, i al cap d'un quart d'hora l'app ja no tenia preus
+  // sense connexió i les alertes en segon pla no trobaven les províncies de les favorites.
+  const keep = Object.entries(datasets)
+    .filter(([k, d]) => k.endsWith(`:${settings.fuelId}`) && Date.now() - d.fetchedAt < OFFLINE_KEEP_MS)
+    .sort((a, b) => b[1].fetchedAt - a[1].fetchedAt)
+    .slice(0, OFFLINE_MAX_SETS);
+  await AsyncStorage.setItem(PERSIST_KEY, JSON.stringify({ settings, routes, favorites, discounts, sourceChecks, datasets: Object.fromEntries(keep) })).catch(() => {});
 }
 
 export const useStore = create<AppState>((set, get) => ({
@@ -210,7 +216,28 @@ export const useStore = create<AppState>((set, get) => ({
     persist(get);
   },
 
-  refresh: async () => {
+  refresh: async (force = false) => {
+    if (!get().location) return;
+    // Una sola baixada alhora: si n'hi ha una en marxa (p. ex. canvi de combustible i de posició
+    // gairebé simultanis), esperem i tornem a avaluar amb l'estat nou en lloc de duplicar peticions.
+    if (inFlight) {
+      await inFlight;
+      return get().refresh(force);
+    }
+    const job = doRefresh(force).finally(() => {
+      if (inFlight === job) inFlight = null;
+    });
+    inFlight = job;
+    await job;
+  },
+}));
+
+let inFlight: Promise<void> | null = null;
+
+async function doRefresh(force: boolean): Promise<void> {
+  const get = useStore.getState;
+  const set = useStore.setState;
+  {
     const { location, settings, datasets } = get();
     if (!location) return;
     const fuel = currentFuel(settings);
@@ -221,9 +248,12 @@ export const useStore = create<AppState>((set, get) => ({
     }
     const missing = provs.filter((p) => {
       const d = datasets[`${p}:${fuel.id}`];
-      return !d || Date.now() - d.fetchedAt > DATASET_TTL_MS;
+      return force || !d || Date.now() - d.fetchedAt > DATASET_TTL_MS;
     });
-    if (missing.length === 0) return;
+    if (missing.length === 0) {
+      if (get().error) set({ error: null });
+      return;
+    }
     set({ loading: true, error: null });
     try {
       const results = await Promise.all(missing.map((p) => fetchProvinceStations(p, fuel)));
@@ -246,8 +276,8 @@ export const useStore = create<AppState>((set, get) => ({
           : 'No s\'han pogut baixar els preus. Comprova la connexió.',
       });
     }
-  },
-}));
+  }
+}
 
 /** Totes les estacions carregades per a un combustible (funció pura, usar amb useMemo). */
 export function stationsFor(datasets: Record<string, StationDataset>, fuelId: string): Station[] {
@@ -257,11 +287,19 @@ export function stationsFor(datasets: Record<string, StationDataset>, fuelId: st
 }
 
 export function datasetTimeFor(datasets: Record<string, StationDataset>, fuelId: string): string | null {
+  // el més recent (els datasets antics d'una altra zona no han de dir l'hora)
+  const best = Object.entries(datasets)
+    .filter(([k, d]) => k.endsWith(`:${fuelId}`) && d.datasetTime)
+    .sort((a, b) => b[1].fetchedAt - a[1].fetchedAt)[0];
+  return best ? best[1].datasetTime : null;
+}
+
+/** Hora de la baixada més recent per a un combustible (ms) o null. */
+export function fetchedAtFor(datasets: Record<string, StationDataset>, fuelId: string): number | null {
   const times = Object.entries(datasets)
     .filter(([k]) => k.endsWith(`:${fuelId}`))
-    .map(([, d]) => d.datasetTime)
-    .filter(Boolean);
-  return times[0] ?? null;
+    .map(([, d]) => d.fetchedAt);
+  return times.length ? Math.max(...times) : null;
 }
 
 /** Descomptes que entren al càlcul: fora els de programa amb font CANVIADA des de la revisió

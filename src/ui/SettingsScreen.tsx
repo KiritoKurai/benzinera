@@ -1,7 +1,8 @@
 import { enableAlerts, disableAlerts } from '../data/alerts';
 import { FillLog } from './FillLog';
 import React, { useState } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet, TextInput, Platform, ActivityIndicator } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet, TextInput, Platform, ActivityIndicator, Alert, Keyboard } from 'react-native';
+import { NAV_CLEARANCE } from './BottomNav';
 import { useStore } from '../state/store';
 import { THEMES, type Theme, ACCENTS } from './theme';
 import { COMMON_FUELS } from '../data/fuelCatalog';
@@ -17,6 +18,16 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
   const [customRotulo, setCustomRotulo] = useState('');
   const [customCts, setCustomCts] = useState('');
   const [customKind, setCustomKind] = useState<'instant' | 'saldo'>('instant');
+  const [customErr, setCustomErr] = useState<string | null>(null);
+  const [alertBusy, setAlertBusy] = useState(false);
+  const confirmRemoveDiscount = (id: string, program: string) => {
+    const doIt = () => useStore.getState().removeDiscount(id);
+    if (Platform.OS === 'web') return doIt();
+    Alert.alert('Treure el descompte?', `«${program}» deixarà d'aplicar-se als preus.`, [
+      { text: 'Cancel·la', style: 'cancel' },
+      { text: 'Treu', style: 'destructive', onPress: doIt },
+    ]);
+  };
   const [updBusy, setUpdBusy] = useState(false);
   const [updMsg, setUpdMsg] = useState<string | null>(null);
   const [srcBusy, setSrcBusy] = useState(false);
@@ -52,7 +63,7 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
   };
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: theme.bg }} contentContainerStyle={{ padding: 16, paddingTop: 54, paddingBottom: 150 }}>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingTop: 54, paddingBottom: NAV_CLEARANCE + 60 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
       <Text style={[styles.h1, { color: theme.text }]}>Ajustos</Text>
 
       <Text style={[styles.h2, { color: theme.text }]}>Disseny</Text>
@@ -153,7 +164,7 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
             </Text>
             )}
           </View>
-          <Pressable onPress={() => useStore.getState().removeDiscount(d.id)} hitSlop={8}>
+          <Pressable onPress={() => confirmRemoveDiscount(d.id, d.program)} hitSlop={10} accessibilityLabel={`Treu ${d.program}`}>
             <Text style={{ color: theme.textSoft, fontWeight: '700' }}>✕</Text>
           </Pressable>
         </View>
@@ -235,7 +246,7 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
           placeholderTextColor={theme.textSoft}
           value={customCts}
           onChangeText={setCustomCts}
-          keyboardType="numeric"
+          keyboardType="decimal-pad"
         />
         <Chip theme={theme} label="Immediat" on={customKind === 'instant'} onPress={() => setCustomKind('instant')} />
         <Chip theme={theme} label="Saldo" on={customKind === 'saldo'} onPress={() => setCustomKind('saldo')} />
@@ -243,7 +254,11 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
           style={[styles.addBtn, { backgroundColor: theme.chipOn }]}
           onPress={() => {
             const cts = Number(customCts.replace(',', '.'));
-            if (!customProgram.trim() || !customRotulo.trim() || !Number.isFinite(cts) || cts <= 0) return;
+            if (!customProgram.trim()) return setCustomErr('Posa un nom al descompte.');
+            if (!customRotulo.trim()) return setCustomErr('Indica el ròtul de la benzinera (p. ex. CEPSA).');
+            if (!Number.isFinite(cts) || cts <= 0 || cts > 100) return setCustomErr('Indica els cèntims per litre (p. ex. 5).');
+            setCustomErr(null);
+            Keyboard.dismiss();
             useStore.getState().addDiscount({
               id: `d${Date.now()}`,
               program: customProgram.trim(),
@@ -260,6 +275,7 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
           <Text style={{ color: theme.dark ? '#04222e' : '#fbe9d0', fontWeight: '800', fontSize: 13 }}>Afegeix</Text>
         </Pressable>
       </View>
+      {customErr && <Text style={{ color: theme.warn, fontSize: 12, marginTop: 6 }}>{customErr}</Text>}
 
       <Text style={[styles.h2, { color: theme.text }]}>Càlcul d'estalvi</Text>
       <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 2 }}>
@@ -286,9 +302,12 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 }}>
         <Chip
           theme={theme}
-          label={settings.alertsOn ? 'Alertes activades ✓' : 'Activa les alertes'}
+          label={alertBusy ? 'Un moment…' : settings.alertsOn ? 'Alertes activades ✓' : 'Activa les alertes'}
           on={!!settings.alertsOn}
           onPress={async () => {
+            if (alertBusy) return;
+            setAlertBusy(true);
+            try {
             if (settings.alertsOn) {
               await disableAlerts();
               useStore.getState().setAlertsOn(false);
@@ -297,6 +316,9 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
               const e = await enableAlerts();
               setAlertErr(e);
               if (!e) useStore.getState().setAlertsOn(true);
+            }
+            } finally {
+              setAlertBusy(false);
             }
           }}
         />

@@ -30,7 +30,8 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap }: { theme:
   const fav = favorites.includes(s.id);
   const open = openState(s.horario || '');
   const fillLitres = settings.fillLitres;
-  const ds = Object.values(datasets).find((x) => x.stations.some((st) => st.id === s.id));
+  // Mitjana del MATEIX combustible (abans podia agafar el dataset d'un altre producte).
+  const ds = Object.entries(datasets).find(([k, x]) => k.endsWith(`:${settings.fuelId}`) && x.stations.some((st) => st.id === s.id))?.[1];
   const avg = ds && location ? localAverage(ds.stations, location, 8) : null;
   const fillSaving = avg !== null ? (avg - s.effectivePrice) * fillLitres : null;
   const [stats, setStats] = useState<StationStats | null>(null);
@@ -56,19 +57,18 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap }: { theme:
           {titleCase(s.rotulo)}
         </Text>
         <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
-          <PressScale onPress={() => useStore.getState().toggleFavorite(s.id)} hitSlop={8} scaleTo={0.8}>
+          <PressScale onPress={() => useStore.getState().toggleFavorite(s.id)} hitSlop={10} scaleTo={0.8}>
             <Pop trigger={fav}>
               <Text style={{ fontSize: 19, color: fav ? theme.accent : theme.textSoft }}>{fav ? '★' : '☆'}</Text>
             </Pop>
           </PressScale>
-          <Pressable onPress={onClose} hitSlop={8}>
-            <Text style={{ color: theme.textSoft, fontWeight: '700', fontSize: 15 }}>✕</Text>
+          <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Tanca la fitxa" style={({ pressed }) => [styles.closeBtn, { borderColor: theme.cardBorder, opacity: pressed ? 0.6 : 1 }]}>
+            <Text style={{ color: theme.textSoft, fontWeight: '800', fontSize: 13 }}>✕</Text>
           </Pressable>
         </View>
       </View>
       <Text style={{ color: theme.textSoft, fontSize: 11.5, marginTop: 2 }} numberOfLines={1}>
-        {fmtAddress(s.address)} · {titleCase(s.municipio)}
-        {distKm !== null ? ` · ${distKm.toFixed(1).replace('.', ',')} km` : ''}
+        {[s.address ? fmtAddress(s.address) : '', titleCase(s.municipio), distKm !== null ? `${distKm.toFixed(1).replace('.', ',')} km` : ''].filter(Boolean).join(' · ')}
       </Text>
 
       <View style={[styles.priceRow, { borderColor: theme.cardBorder, backgroundColor: theme.dark ? 'rgba(56,189,248,0.08)' : '#fdf1e3' }]}>
@@ -166,7 +166,7 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap }: { theme:
 
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <Pressable
-          style={[styles.dirBtn, { flex: 1, borderColor: theme.accent, opacity: tripBusy ? 0.5 : 1 }]}
+          style={({ pressed }) => [styles.dirBtn, { flex: 1, borderColor: theme.accent, opacity: tripBusy ? 0.5 : pressed ? 0.7 : 1 }]}
           disabled={tripBusy}
           onPress={async () => {
             let from = useStore.getState().location;
@@ -208,15 +208,18 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap }: { theme:
           </Text>
         </Pressable>
         <Pressable
-          style={[styles.dirBtn, { flex: 1, borderColor: theme.accent }]}
+          style={({ pressed }) => [styles.dirBtn, { flex: 1, borderColor: theme.accent, backgroundColor: theme.accent, opacity: pressed ? 0.8 : 1 }]}
           onPress={() => {
-            const url = Platform.OS === 'android'
-              ? `google.navigation:q=${s.lat},${s.lon}`
-              : `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}`;
-            Linking.openURL(url).catch(() => {});
+            const web = `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}&travelmode=driving`;
+            // Sense l'app de Google Maps, el «google.navigation:» falla: obrim la web en lloc de no fer res.
+            if (Platform.OS === 'android') {
+              Linking.openURL(`google.navigation:q=${s.lat},${s.lon}`).catch(() => Linking.openURL(web).catch(() => {}));
+            } else {
+              Linking.openURL(web).catch(() => {});
+            }
           }}
         >
-          <Text style={{ color: theme.accent, fontWeight: '700', fontSize: 13 }}>Guia'm (Google Maps)</Text>
+          <Text style={{ color: theme.accentOn, fontWeight: '800', fontSize: 13 }}>Guia'm ↗</Text>
         </Pressable>
       </View>
       {tripErr && <Text style={{ color: theme.warn, fontSize: 11, marginTop: 6 }}>{tripErr}</Text>}
@@ -229,5 +232,6 @@ const styles = StyleSheet.create({
   priceRow: { flexDirection: 'row', gap: 22, marginTop: 10, borderWidth: 1, borderRadius: 14, padding: 12 },
   bigPrice: { fontSize: 21, fontWeight: '800' },
   statsBox: { marginTop: 10, borderWidth: 1, borderRadius: 12, padding: 10 },
+  closeBtn: { width: 28, height: 28, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   dirBtn: { marginTop: 12, borderWidth: 1.5, borderRadius: 12, paddingVertical: 9, alignItems: 'center' },
 });

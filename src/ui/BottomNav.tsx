@@ -72,12 +72,18 @@ export function BottomNav({ tab, onChange, theme }: { tab: NavTab; onChange: (t:
           <Pressable
             key={id}
             accessibilityLabel={label}
-            accessibilityRole="button"
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            hitSlop={{ top: 8, bottom: 8 }}
             onPress={() => onChange(id)}
-            style={[styles.tab, on && { backgroundColor: theme.dark ? 'rgba(56,189,248,0.16)' : 'rgba(201,79,43,0.12)' }]}
+            style={({ pressed }) => [
+              styles.tab,
+              on && { backgroundColor: theme.dark ? 'rgba(56,189,248,0.16)' : 'rgba(201,79,43,0.12)' },
+              { opacity: pressed ? 0.7 : 1, transform: [{ scale: pressed ? 0.94 : 1 }] },
+            ]}
           >
             <Icon id={id} color={color} soft={theme.textSoft} />
-            <Text style={{ color, fontSize: 10.5, fontWeight: on ? '800' : '600' }}>{label}</Text>
+            <Text style={{ color, fontSize: 11, fontWeight: on ? '800' : '600' }}>{label}</Text>
           </Pressable>
         );
       })}
