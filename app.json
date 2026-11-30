@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Benzinera",
+    "name": "PumpDown",
     "slug": "benzinera",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -36,7 +36,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Benzinera necessita la teva ubicació per mostrar les gasolineres properes amb els preus actuals."
+          "locationWhenInUsePermission": "PumpDown necessita la teva ubicació per mostrar les gasolineres properes amb els preus actuals."
         }
       ],
       "./withAbi.js"

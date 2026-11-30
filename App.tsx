@@ -47,7 +47,7 @@ export default function App() {
     return (
       <View style={{ flex: 1, backgroundColor: theme.bg, justifyContent: 'center', padding: 28, paddingTop: 28 + STATUS_INSET }}>
         <StatusBar style={theme.dark ? 'light' : 'dark'} />
-        <Text style={{ color: theme.text, fontSize: 24, fontWeight: '800' }}>Benzinera</Text>
+        <Text style={{ color: theme.text, fontSize: 24, fontWeight: '800' }}>PumpDown</Text>
         <Text style={{ color: theme.textSoft, fontSize: 13.5, lineHeight: 21, marginTop: 14 }}>
           Troba la gasolinera més barata a prop teu amb preus oficials del Ministeri, actualitzats al llarg del dia.{'\n\n'}
           Abans de començar, què passa amb les teves dades:{'\n\n'}

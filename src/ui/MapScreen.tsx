@@ -302,7 +302,7 @@ export function MapScreen({ theme, onShowList }: { theme: Theme; onShowList?: ()
         </View>
       )}
       <View style={[styles.top, { backgroundColor: theme.bg }]} pointerEvents="box-none">
-        <Text style={[styles.brand, { color: theme.text }]}>Benzinera</Text>
+        <Text style={[styles.brand, { color: theme.text }]}>PumpDown</Text>
         <Text style={[styles.subl, { color: theme.dark ? '#7dd3fc' : '#a5714d' }]}>{subline}</Text>
         {offlineCached && (
           <View style={{ marginTop: 6, backgroundColor: theme.dark ? '#3d2c10' : '#fdf0d5', borderColor: theme.warn, borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 }}>
