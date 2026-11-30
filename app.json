@@ -38,7 +38,8 @@
         {
           "locationWhenInUsePermission": "Benzinera necessita la teva ubicació per mostrar les gasolineres properes amb els preus actuals."
         }
-      ]
+      ],
+      "./withAbi.js"
     ],
     "extra": {
       "eas": {
