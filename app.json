@@ -43,11 +43,11 @@
             {
               "name": "Preus",
               "label": "PumpDown · Preus",
-              "description": "La benzinera més barata a prop i les teves favorites",
-              "minWidth": "250dp",
-              "minHeight": "110dp",
+              "description": "La més barata a prop; fes-lo més gran per veure la llista",
+              "minWidth": "110dp",
+              "minHeight": "40dp",
               "targetCellWidth": 4,
-              "targetCellHeight": 2,
+              "targetCellHeight": 1,
               "resizeMode": "horizontal|vertical",
               "previewImage": "./assets/widget-preview.png",
               "updatePeriodMillis": 1800000

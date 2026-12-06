@@ -38,10 +38,10 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
     case 'WIDGET_RESIZED': {
       let snap = await readSnapshot();
       // pinta de seguida el que hi ha i, si és vell, baixa preus i torna a pintar
-      props.renderWidget(renderPumpWidget(snap));
+      props.renderWidget(renderPumpWidget(snap, props.widgetInfo));
       if (snap && Date.now() - snap.updatedAt > STALE_MS) {
         snap = await refreshSnapshot(snap);
-        props.renderWidget(renderPumpWidget(snap));
+        props.renderWidget(renderPumpWidget(snap, props.widgetInfo));
       }
       break;
     }

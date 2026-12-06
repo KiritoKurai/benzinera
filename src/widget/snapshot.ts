@@ -94,7 +94,7 @@ export async function saveSnapshot(snap: WidgetSnapshot): Promise<void> {
   try {
     const { requestWidgetUpdate } = await import('react-native-android-widget');
     const { renderPumpWidget } = await import('./PumpWidget');
-    await requestWidgetUpdate({ widgetName: 'Preus', renderWidget: () => renderPumpWidget(snap) });
+    await requestWidgetUpdate({ widgetName: 'Preus', renderWidget: (info) => renderPumpWidget(snap, info) });
   } catch {
     // sense widget afegit (o web): res a fer
   }
