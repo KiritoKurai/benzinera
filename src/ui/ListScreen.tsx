@@ -161,7 +161,7 @@ export function ListScreen({ theme, onShowMap }: { theme: Theme; onShowMap?: () 
       {!!error && list.length > 0 && (
         <View style={[styles.banner, { backgroundColor: theme.warnSoft, borderColor: theme.warn }]}>
           <Text style={{ color: theme.warn, fontSize: 12, fontWeight: '700' }}>
-            {`Sense connexió. Preus baixats ${age ?? 'fa una estona'}${dsTime ? ` · dades del Ministeri: ${dsTime.slice(0, -3)}` : ''}.`}
+            {`No s'han pogut actualitzar els preus. Mostrant els baixats ${age ?? 'fa una estona'}${dsTime ? ` · dades del Ministeri: ${dsTime.slice(0, -3)}` : ''}.`}
           </Text>
         </View>
       )}
