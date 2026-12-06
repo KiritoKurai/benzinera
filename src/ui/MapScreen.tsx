@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, TextInput, ActivityIndicator, Linking, PanResponder, Platform, Vibration, Keyboard, Animated, Easing } from 'react-native';
-import { useStore, stationsFor, currentFuel, datasetTimeFor, fetchedAtFor, activeDiscounts } from '../state/store';
+import { useStore, stationsFor, currentFuel, datasetTimeFor, fetchedAtFor, activeDiscounts, provincesFor } from '../state/store';
 import { localAverage, stationsAlongRoute, withDistance } from '../data/analysis';
 import { applyDiscountsAll, applyDiscounts, type PricedStation } from '../data/discounts';
 import { bestStops } from '../data/suggestions';
@@ -10,6 +10,7 @@ import { useBackLayer } from './useBackLayer';
 import { Icon } from './icons';
 import { NeedNowSheet } from './NeedNow';
 import { ZoneBestDayCard } from './ZoneBestDay';
+import { buildSnapshot, saveSnapshot } from '../widget/snapshot';
 import { getDevicePosition } from './useLocation';
 import { haversineKm, distToPolylineKm } from '../data/geo';
 import { PriceMap } from './PriceMap';
@@ -121,7 +122,7 @@ export function MapScreen({
   locStatus?: 'pending' | 'denied' | 'ok' | 'error';
   onRetryLocation?: () => void;
 }) {
-  const { location, locationLabel, locationApproximate, settings, routes, loading, error, datasets, discounts, sourceChecks } = useStore();
+  const { location, locationLabel, locationApproximate, settings, routes, favorites, loading, error, datasets, discounts, sourceChecks } = useStore();
   const active = useMemo(() => activeDiscounts(discounts, sourceChecks), [discounts, sourceChecks]);
   const fuel = currentFuel(settings);
   const stations = useMemo(() => stationsFor(datasets, fuel.id, !!settings.showRestricted), [datasets, fuel.id, settings.showRestricted]);
@@ -137,6 +138,24 @@ export function MapScreen({
   const [followZoom, setFollowZoom] = useState(15.2);
   const [needNow, setNeedNow] = useState(false);
   const pricedAll = useMemo(() => applyDiscountsAll(stations, active), [stations, active]);
+  // Resum per al widget de la pantalla d'inici (es desa quan canvien els preus o la posició)
+  useEffect(() => {
+    if (!location || !stations.length || !fetchedAt || locationLabel) return; // només la ubicació real, no un lloc cercat
+    const t = setTimeout(() => {
+      void saveSnapshot(
+        buildSnapshot({
+          stations,
+          loc: location,
+          fuelId: fuel.id,
+          fuelShort: fuel.short,
+          provinces: provincesFor(location),
+          favorites,
+          updatedAt: fetchedAt,
+        }),
+      );
+    }, 800);
+    return () => clearTimeout(t);
+  }, [stations, location, fuel.id, fetchedAt, favorites, locationLabel]); // eslint-disable-line react-hooks/exhaustive-deps
   // municipi de l'estació més propera (per al «millor dia per omplir» de la zona)
   const nearestMun = useMemo(() => {
     if (!location || !stations.length) return null;
