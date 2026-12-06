@@ -523,11 +523,16 @@ export function MapScreen({
           </FadeInView>
         )}
         {offlineCached && (
-          <View style={{ marginTop: 8, backgroundColor: theme.warnSoft, borderColor: theme.warn, borderWidth: 1, borderRadius: 12, paddingHorizontal: 11, paddingVertical: 7 }}>
+          <Pressable
+            onPress={() => useStore.getState().refresh(true)}
+            accessibilityLabel="Torna a provar d'actualitzar els preus"
+            style={({ pressed }) => ({ marginTop: 8, backgroundColor: theme.warnSoft, borderColor: theme.warn, borderWidth: 1, borderRadius: 12, paddingHorizontal: 11, paddingVertical: 7, opacity: pressed ? 0.7 : 1 })}
+          >
             <Text style={{ color: theme.warn, fontSize: 11.5, fontWeight: '700' }}>
-              {`Sense connexió. Preus baixats ${age}${dsTime ? ` · dades del Ministeri: ${dsTime.slice(0, -3)}` : ''}.`}
+              {`No s'han pogut actualitzar els preus. Mostrant els baixats ${age}${dsTime ? ` · dades del Ministeri: ${dsTime.slice(0, -3)}` : ''}.`}
             </Text>
-          </View>
+            <Text style={{ color: theme.warn, fontSize: 11, fontWeight: '800', marginTop: 2 }}>Toca per tornar-ho a provar</Text>
+          </Pressable>
         )}
         {!searchOpen && locationLabel && (
           <FadeInView dy={-4} duration={200}>

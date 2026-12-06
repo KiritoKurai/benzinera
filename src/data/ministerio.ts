@@ -1,6 +1,13 @@
 import type { FuelProduct, Station } from './types';
 
-const BASE = 'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes';
+// El Ministeri va moure l'API a energia.serviciosmin.gob.es (mateixes rutes i mateix JSON);
+// l'host antic sedeaplicaciones.minetur.gob.es ara retorna 503. Provem el nou i, si falla, l'antic.
+const BASES = [
+  'https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes',
+  'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes',
+];
+const BASE = BASES[0];
+const TIMEOUT_MS = 20000;
 const UA = 'BenzineraApp/0.1 (contacte: usuari privat)';
 
 export interface StationDataset {
@@ -30,7 +37,7 @@ export function parseStations(raw: unknown, fuel: FuelProduct): StationDataset {
     // el dump complet retorna el camp per combustible (p.ex. "Precio Gasolina 95 E5").
     const price = parsePrice(s[fuel.priceField]) ?? parsePrice(s['PrecioProducto']);
     const lat = parseCoord(s['Latitud']);
-    const lon = parseCoord(s['Longitud (WGS84)']);
+    const lon = parseCoord(s['Longitud (WGS84)'] ?? s['Longitud_x0020__x0028_WGS84_x0029_']);
     if (price === null || lat === null || lon === null) continue; // estacions sense preu per aquest combustible queden fora
     // Coordenades invàlides (0,0) o fora d'Espanya: fora (hi ha registres defectuosos al registre oficial)
     if (lat < 27 || lat > 44 || lon < -19 || lon > 5) continue;
@@ -49,10 +56,36 @@ export function parseStations(raw: unknown, fuel: FuelProduct): StationDataset {
   return { stations, datasetTime: String(obj?.Fecha ?? ''), fetchedAt: Date.now() };
 }
 
+let preferred = 0; // host que ha funcionat l'última vegada
+
+async function fetchOnce(url: string): Promise<unknown> {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), TIMEOUT_MS); // sense límit, una connexió penjada deixava l'app esperant
+  try {
+    const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: ctl.signal });
+    if (!res.ok) throw new Error(`Ministeri HTTP ${res.status}: ${url}`);
+    return await res.json();
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/** `url` es construeix amb BASE; si el host falla, es reintenta amb l'altre. */
 async function fetchJson(url: string): Promise<unknown> {
-  const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' } });
-  if (!res.ok) throw new Error(`Ministeri HTTP ${res.status}: ${url}`);
-  return res.json();
+  const path = url.startsWith(BASE) ? url.slice(BASE.length) : null;
+  if (path === null) return fetchOnce(url);
+  const order = [preferred, ...BASES.map((_, i) => i).filter((i) => i !== preferred)];
+  let lastErr: unknown;
+  for (const i of order) {
+    try {
+      const data = await fetchOnce(BASES[i] + path);
+      preferred = i;
+      return data;
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr;
 }
 
 /** Estacions d'una província amb preu per al combustible (filtre al servidor). */
