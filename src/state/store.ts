@@ -29,6 +29,8 @@ interface Settings {
   livingBg?: boolean; // fons viu amb llums càlides en moviment
   alertsOn?: boolean; // alertes locals de baixada de preu de les favorites
   showRestricted?: boolean; // mostrar estacions de venda restringida (per defecte, amagades)
+  alertThreshold?: number; // avisa quan una favorita baixi d'aquest preu (€/l)
+  alertGoodDay?: boolean; // avís «bon dia per omplir» (per defecte, actiu)
 }
 
 interface AppState {
@@ -60,6 +62,8 @@ interface AppState {
   setFill: (litres: number) => void;
   setConsumption: (l100: number) => void;
   setShowRestricted: (v: boolean) => void;
+  setAlertThreshold: (v: number | undefined) => void;
+  setAlertGoodDay: (v: boolean) => void;
   dismissPrivacyNote: () => void;
   setLocation: (loc: LatLon, label?: string, approximate?: boolean) => void;
   addRoute: (r: SavedRoute) => void;
@@ -67,6 +71,7 @@ interface AppState {
   toggleFavorite: (stationId: string) => void;
   addDiscount: (d: UserDiscount) => void;
   removeDiscount: (id: string) => void;
+  restoreBackup: (d: { settings: Record<string, unknown>; routes: SavedRoute[]; favorites: string[]; discounts: UserDiscount[] }) => void;
   setSourceCheck: (c: SourceCheck) => void;
   refresh: (force?: boolean) => Promise<void>;
 }
@@ -180,6 +185,14 @@ export const useStore = create<AppState>((set, get) => ({
     set({ settings: { ...get().settings, showRestricted } });
     persist(get);
   },
+  setAlertThreshold: (alertThreshold) => {
+    set({ settings: { ...get().settings, alertThreshold } });
+    persist(get);
+  },
+  setAlertGoodDay: (alertGoodDay) => {
+    set({ settings: { ...get().settings, alertGoodDay } });
+    persist(get);
+  },
   dismissPrivacyNote: () => {
     set({ settings: { ...get().settings, seenPrivacyNote: true } });
     persist(get);
@@ -222,6 +235,17 @@ export const useStore = create<AppState>((set, get) => ({
     persist(get);
   },
 
+  restoreBackup: (d) => {
+    // els ajustos de la còpia s'apliquen a sobre dels actuals (camps nous queden amb el seu valor per defecte)
+    set({
+      settings: { ...get().settings, ...(d.settings as Partial<Settings>), seenPrivacyNote: true },
+      routes: d.routes,
+      favorites: d.favorites,
+      discounts: d.discounts,
+    });
+    persist(get);
+    get().refresh();
+  },
   refresh: async (force = false) => {
     if (!get().location) return;
     // Una sola baixada alhora: si n'hi ha una en marxa (p. ex. canvi de combustible i de posició
