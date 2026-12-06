@@ -54,7 +54,8 @@
             }
           ]
         }
-      ]
+      ],
+      "./plugins/withAndroidAuto.js"
     ],
     "extra": {
       "eas": {

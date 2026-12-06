@@ -18,6 +18,8 @@ export interface SnapStation {
   price: number;
   distKm: number;
   open: boolean;
+  lat: number;
+  lon: number;
 }
 
 export interface WidgetSnapshot {
@@ -29,6 +31,7 @@ export interface WidgetSnapshot {
   radiusKm: number;
   cheapest: SnapStation | null;
   favs: SnapStation[]; // fins a 2
+  top: SnapStation[]; // les 6 més barates obertes a prop (per a Android Auto)
   avg: number | null;
   updatedAt: number; // quan es van baixar els preus (ms)
 }
@@ -40,6 +43,8 @@ const toSnap = (s: Station, loc: LatLon): SnapStation => ({
   price: s.price,
   distKm: haversineKm(loc, s),
   open: openState(s.horario).state !== 'closed',
+  lat: s.lat,
+  lon: s.lon,
 });
 
 /** Calcula el resum a partir d'estacions (ja filtrades per combustible i sense les restringides). */
@@ -64,8 +69,9 @@ export function buildSnapshot(args: {
     .map((s) => toSnap(s, args.loc))
     .sort((a, b) => a.price - b.price)
     .slice(0, 2);
+  const top = [...pool].sort((a, b) => a.price - b.price || a.distKm - b.distKm).slice(0, 6);
   const avg = near.length ? near.reduce((a, s) => a + s.price, 0) / near.length : null;
-  return { fuelId: args.fuelId, fuelShort: args.fuelShort, loc: args.loc, provinces: args.provinces, favorites: args.favorites, radiusKm: radius, cheapest, favs, avg, updatedAt: args.updatedAt };
+  return { fuelId: args.fuelId, fuelShort: args.fuelShort, loc: args.loc, provinces: args.provinces, favorites: args.favorites, radiusKm: radius, cheapest, favs, top, avg, updatedAt: args.updatedAt };
 }
 
 export async function readSnapshot(): Promise<WidgetSnapshot | null> {
@@ -80,7 +86,7 @@ export async function readSnapshot(): Promise<WidgetSnapshot | null> {
 let lastSaved = '';
 /** Desa el resum i, si ha canviat, demana al widget que es torni a dibuixar. */
 export async function saveSnapshot(snap: WidgetSnapshot): Promise<void> {
-  const key = JSON.stringify([snap.fuelId, snap.cheapest?.id, snap.cheapest?.price, snap.favs.map((f) => f.id + f.price), snap.updatedAt]);
+  const key = JSON.stringify([snap.fuelId, snap.top.map((f) => f.id + f.price), snap.favs.map((f) => f.id + f.price), snap.updatedAt]);
   if (key === lastSaved) return;
   lastSaved = key;
   await AsyncStorage.setItem(SNAP_KEY, JSON.stringify(snap)).catch(() => {});
