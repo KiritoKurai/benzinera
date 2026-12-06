@@ -1,5 +1,6 @@
 import { enableAlerts, disableAlerts } from '../data/alerts';
 import { FillLog } from './FillLog';
+import { BackupSection } from './BackupSection';
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, TextInput, Platform, ActivityIndicator, Alert, Keyboard } from 'react-native';
 import { NAV_CLEARANCE } from './BottomNav';
@@ -22,6 +23,7 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
   const [customKind, setCustomKind] = useState<'instant' | 'saldo'>('instant');
   const [customErr, setCustomErr] = useState<string | null>(null);
   const [alertBusy, setAlertBusy] = useState(false);
+  const [thrText, setThrText] = useState(() => (settings.alertThreshold ? settings.alertThreshold.toFixed(3).replace('.', ',') : ''));
   const confirmRemoveDiscount = (id: string, program: string) => {
     const doIt = () => useStore.getState().removeDiscount(id);
     if (Platform.OS === 'web') return doIt();
@@ -340,6 +342,48 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
         />
       </View>
       {alertErr && <Text style={{ color: theme.warn, fontSize: 11.5, marginTop: 6 }}>{alertErr}</Text>}
+      {settings.alertsOn && (
+        <View style={{ marginTop: 12, gap: 12 }}>
+          <View>
+            <Text style={{ color: theme.text, fontSize: 13.5, fontWeight: '700' }}>Avisa'm quan una favorita baixi de…</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
+              <TextInput
+                style={[styles.input, { width: 96, color: theme.text, borderColor: theme.cardBorder, backgroundColor: theme.card, textAlign: 'center' }]}
+                placeholder="1,450"
+                placeholderTextColor={theme.textSoft}
+                keyboardType="decimal-pad"
+                value={thrText}
+                onChangeText={setThrText}
+                onEndEditing={() => {
+                  const v = Number(thrText.replace(',', '.'));
+                  if (thrText.trim() === '') useStore.getState().setAlertThreshold(undefined);
+                  else if (Number.isFinite(v) && v > 0.5 && v < 4) useStore.getState().setAlertThreshold(Math.round(v * 1000) / 1000);
+                  else setThrText(settings.alertThreshold ? settings.alertThreshold.toFixed(3).replace('.', ',') : '');
+                }}
+              />
+              <Text style={{ color: theme.textSoft, fontSize: 13 }}>€/l</Text>
+              {settings.alertThreshold ? (
+                <Pressable onPress={() => { setThrText(''); useStore.getState().setAlertThreshold(undefined); }} hitSlop={8}>
+                  <Text style={{ color: theme.accent, fontSize: 12.5, fontWeight: '700' }}>Treu el límit</Text>
+                </Pressable>
+              ) : null}
+            </View>
+            <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 4 }}>Deixa-ho buit per rebre només els avisos de baixada.</Text>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: theme.text, fontSize: 13.5, fontWeight: '700' }}>«Avui és bon dia per omplir»</Text>
+              <Text style={{ color: theme.textSoft, fontSize: 11.5, marginTop: 2, lineHeight: 16 }}>
+                Un avís al dia com a molt, quan les teves favorites estan 2 c/l o més per sota de la mitjana de la setmana.
+              </Text>
+            </View>
+            <Toggle theme={theme} value={settings.alertGoodDay !== false} onChange={(v) => useStore.getState().setAlertGoodDay(v)} label="Avís de bon dia per omplir" />
+          </View>
+        </View>
+      )}
+
+      <Text style={[styles.h2, { color: theme.text }]}>Còpia de seguretat</Text>
+      <BackupSection theme={theme} />
 
       <Text style={[styles.h2, { color: theme.text }]}>Registre d'ompliments</Text>
       <FillLog theme={theme} />

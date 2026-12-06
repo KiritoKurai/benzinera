@@ -176,3 +176,15 @@ export async function fetchOfficialHistory(station: Station, fuel: FuelProduct, 
   if (out.length === 0 && anyError) return null;
   return out;
 }
+
+/** Preus d'un dia passat (dd-mm-yyyy) per municipi i producte (per al «millor dia per omplir»). */
+export async function fetchMunicipioDay(ddmmyyyy: string, idMunicipio: string, fuel: FuelProduct): Promise<number[]> {
+  const raw = await fetchJson(`${BASE}/EstacionesTerrestresHist/FiltroMunicipioProducto/${ddmmyyyy}/${idMunicipio}/${fuel.id}`);
+  const list = (raw as { ListaEESSPrecio?: Record<string, unknown>[] })?.ListaEESSPrecio ?? [];
+  const out: number[] = [];
+  for (const r of list) {
+    const p = parsePrice(r[fuel.priceField]) ?? parsePrice(r['PrecioProducto']);
+    if (p !== null) out.push(p);
+  }
+  return out;
+}

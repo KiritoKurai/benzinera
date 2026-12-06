@@ -2,8 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, TextInput, Pressable, Alert, Keyboard, Platform } from 'react-native';
 import type { Theme } from './theme';
 import { Icon } from './icons';
-import { useStore } from '../state/store';
-import { loadFills, saveFills, consumptionL100, spendByMonth, type Fill } from '../data/fillLog';
+import { useStore, stationsFor } from '../state/store';
+import { localAverage } from '../data/analysis';
+import { loadFills, saveFills, onFillsChanged, consumptionL100, spendByMonth, savings, type Fill } from '../data/fillLog';
 import { Chip } from './components';
 
 const num = (s: string) => {
@@ -26,6 +27,7 @@ export function FillLog({ theme }: { theme: Theme }) {
 
   useEffect(() => {
     void loadFills().then(setFills);
+    return onFillsChanged(() => void loadFills().then(setFills));
   }, []);
 
   const persist = (next: Fill[]) => {
@@ -43,7 +45,14 @@ export function FillLog({ theme }: { theme: Theme }) {
     const lastOdo = fills.length ? Math.max(...fills.map((f) => f.odometerKm)) : null;
     if (lastOdo !== null && o < lastOdo) return setErr(`El comptaquilòmetres no pot ser menor que l'últim registre (${Math.round(lastOdo)} km).`);
     setErr(null);
-    persist([...fills, { id: String(Date.now()), ts: Date.now(), litres: l, totalEur: e, odometerKm: o, full }].sort((a, b) => a.odometerKm - b.odometerKm));
+    // Mitjana oficial de la zona en aquest moment: serveix per saber quant t'has estalviat
+    const { datasets, location } = useStore.getState();
+    const zoneAvg = location ? localAverage(stationsFor(datasets, settings.fuelId), location, 8) ?? undefined : undefined;
+    persist(
+      [...fills, { id: String(Date.now()), ts: Date.now(), litres: l, totalEur: e, odometerKm: o, full, ...(zoneAvg ? { zoneAvg } : {}) }].sort(
+        (a, b) => a.odometerKm - b.odometerKm,
+      ),
+    );
     setLitres('');
     setEur('');
     setOdo('');
@@ -61,6 +70,7 @@ export function FillLog({ theme }: { theme: Theme }) {
 
   const cons = consumptionL100(fills);
   const months = spendByMonth(fills, 4);
+  const sav = savings(fills);
   const input = {
     flex: 1,
     minWidth: 90,
@@ -103,6 +113,20 @@ export function FillLog({ theme }: { theme: Theme }) {
                 Usa {f1(cons)} l/100 km als càlculs d'estalvi (ara {f1(settings.consumptionL100)})
               </Text>
             </Pressable>
+          )}
+          {sav.counted > 0 && (
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+              <View style={{ flex: 1, borderRadius: 12, padding: 10, backgroundColor: theme.goldSoft }}>
+                <Text style={{ color: theme.textSoft, fontSize: 10.5, fontWeight: '800', letterSpacing: 0.4 }}>{sav.total >= 0 ? 'HAS ESTALVIAT' : 'HAS PAGAT DE MÉS'}</Text>
+                <Text style={{ color: theme.gold, fontSize: 19, fontWeight: '800', marginTop: 2 }}>{f2(Math.abs(sav.total))} €</Text>
+                <Text style={{ color: theme.textSoft, fontSize: 10.5, marginTop: 1 }}>vs. mitjana de la zona · {sav.counted} omp.</Text>
+              </View>
+              <View style={{ flex: 1, borderRadius: 12, padding: 10, backgroundColor: theme.surfaceAlt }}>
+                <Text style={{ color: theme.textSoft, fontSize: 10.5, fontWeight: '800', letterSpacing: 0.4 }}>AQUEST MES</Text>
+                <Text style={{ color: theme.text, fontSize: 19, fontWeight: '800', marginTop: 2 }}>{sav.thisMonth >= 0 ? '' : '−'}{f2(Math.abs(sav.thisMonth))} €</Text>
+                <Text style={{ color: theme.textSoft, fontSize: 10.5, marginTop: 1 }}>{sav.avgPaid ? `pagues de mitjana ${sav.avgPaid.toFixed(3).replace('.', ',')} €/l` : ''}</Text>
+              </View>
+            </View>
           )}
           {months.map((m) => {
             const [y, mo] = m.month.split('-');

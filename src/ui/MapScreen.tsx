@@ -9,6 +9,7 @@ import { searchPlace, type GeocodeResult } from '../data/geocode';
 import { useBackLayer } from './useBackLayer';
 import { Icon } from './icons';
 import { NeedNowSheet } from './NeedNow';
+import { ZoneBestDayCard } from './ZoneBestDay';
 import { getDevicePosition } from './useLocation';
 import { haversineKm, distToPolylineKm } from '../data/geo';
 import { PriceMap } from './PriceMap';
@@ -136,6 +137,20 @@ export function MapScreen({
   const [followZoom, setFollowZoom] = useState(15.2);
   const [needNow, setNeedNow] = useState(false);
   const pricedAll = useMemo(() => applyDiscountsAll(stations, active), [stations, active]);
+  // municipi de l'estació més propera (per al «millor dia per omplir» de la zona)
+  const nearestMun = useMemo(() => {
+    if (!location || !stations.length) return null;
+    let best: (typeof stations)[number] | null = null;
+    let bd = Infinity;
+    for (const st of stations) {
+      const d = haversineKm(location, st);
+      if (d < bd && st.idMunicipio) {
+        bd = d;
+        best = st;
+      }
+    }
+    return best && bd < 15 ? { id: best.idMunicipio, name: best.municipio } : null;
+  }, [location, stations]);
   const [centering, setCentering] = useState(false);
   const [locateError, setLocateError] = useState(false);
   type SheetMode = 'collapsed' | 'peek' | 'full';
@@ -814,6 +829,8 @@ export function MapScreen({
                 <Kpi theme={theme} label="DESCOMPTE" value="—" sub="Afegeix programes a Ajustos" />
               )}
             </View>
+
+            {nearestMun && <ZoneBestDayCard key={`${nearestMun.id}:${fuel.id}`} theme={theme} idMunicipio={nearestMun.id} municipio={nearestMun.name} fuel={fuel} />}
 
             {analysis && analysis.near.length > 3 && (
               <>
