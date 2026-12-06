@@ -106,6 +106,39 @@ export function useDeviceLocation(): LocState & { retry: () => void } {
 }
 
 /** Posició fresca del dispositiu (per al botó de recentrar). null si no es pot; MAI una posició vella. */
+export interface DeviceFix {
+  loc: LatLon;
+  heading: number | null; // graus (0 = nord) si et mous; null si estàs aturat o no se sap
+  speed: number | null; // m/s
+}
+
+/** Posició amb rumb i velocitat (per a «Necessito benzina ja»: prioritza les que tens al davant). */
+export async function getDeviceFix(): Promise<DeviceFix | null> {
+  try {
+    if (Platform.OS === 'web') {
+      const pos = await new Promise<GeolocationPosition>((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, { timeout: 8000 }));
+      return { loc: { lat: pos.coords.latitude, lon: pos.coords.longitude }, heading: pos.coords.heading ?? null, speed: pos.coords.speed ?? null };
+    }
+    const Location = await import('expo-location');
+    const { status } = await Location.getForegroundPermissionsAsync();
+    if (status !== 'granted') return null;
+    const pos = await Promise.race([
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+      new Promise<null>((res) => setTimeout(() => res(null), 8000)),
+    ]);
+    if (!pos) return null;
+    const h = pos.coords.heading;
+    const v = pos.coords.speed;
+    return {
+      loc: { lat: pos.coords.latitude, lon: pos.coords.longitude },
+      heading: typeof h === 'number' && h >= 0 ? h : null,
+      speed: typeof v === 'number' && v >= 0 ? v : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function getDevicePosition(): Promise<LatLon | null> {
   try {
     if (Platform.OS === 'web') {

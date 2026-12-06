@@ -8,6 +8,7 @@ import { COMMON_FUELS } from '../data/fuelCatalog';
 import { searchPlace, type GeocodeResult } from '../data/geocode';
 import { useBackLayer } from './useBackLayer';
 import { Icon } from './icons';
+import { NeedNowSheet } from './NeedNow';
 import { getDevicePosition } from './useLocation';
 import { haversineKm, distToPolylineKm } from '../data/geo';
 import { PriceMap } from './PriceMap';
@@ -122,7 +123,7 @@ export function MapScreen({
   const { location, locationLabel, locationApproximate, settings, routes, loading, error, datasets, discounts, sourceChecks } = useStore();
   const active = useMemo(() => activeDiscounts(discounts, sourceChecks), [discounts, sourceChecks]);
   const fuel = currentFuel(settings);
-  const stations = useMemo(() => stationsFor(datasets, fuel.id), [datasets, fuel.id]);
+  const stations = useMemo(() => stationsFor(datasets, fuel.id, !!settings.showRestricted), [datasets, fuel.id, settings.showRestricted]);
   const dsTime = useMemo(() => datasetTimeFor(datasets, fuel.id), [datasets, fuel.id]);
   const fetchedAt = useMemo(() => fetchedAtFor(datasets, fuel.id), [datasets, fuel.id]);
   const [manual, setManual] = useState('');
@@ -133,6 +134,8 @@ export function MapScreen({
   const [selected, setSelected] = useState<PricedStation | null>(null);
   const [followTick, setFollowTick] = useState(0);
   const [followZoom, setFollowZoom] = useState(15.2);
+  const [needNow, setNeedNow] = useState(false);
+  const pricedAll = useMemo(() => applyDiscountsAll(stations, active), [stations, active]);
   const [centering, setCentering] = useState(false);
   const [locateError, setLocateError] = useState(false);
   type SheetMode = 'collapsed' | 'peek' | 'full';
@@ -556,6 +559,31 @@ export function MapScreen({
         )}
       </View>
 
+      {/* «Necessito benzina ja»: botó a l'esquerra, enganxat al full com el de recentrar */}
+      {!trip && (
+        <Animated.View
+          pointerEvents="box-none"
+          style={[
+            styles.needWrap,
+            {
+              bottom: SH + 12,
+              opacity: sheetY.interpolate({ inputRange: [0, Math.max(1, snapY.peek * 0.5)], outputRange: [0, 1], extrapolate: 'clamp' }),
+              transform: [{ translateY: sheetY }],
+            },
+          ]}
+        >
+          <Pressable
+            onPress={() => { hapticTap(); setNeedNow(true); }}
+            accessibilityLabel="Necessito benzina ja"
+            style={({ pressed }) => [styles.needBtn, elevation(theme, 2), { backgroundColor: theme.card, borderColor: theme.cardBorder, transform: [{ scale: pressed ? 0.94 : 1 }] }]}
+          >
+            <View style={[styles.needDot, { backgroundColor: theme.warn }]}>
+              <Icon name="pump" size={15} color={theme.dark ? '#1a1205' : '#ffffff'} />
+            </View>
+            <Text style={{ color: theme.text, fontSize: 13, fontWeight: '800' }}>Benzina ja</Text>
+          </Pressable>
+        </Animated.View>
+      )}
       {/* Botó de recentrar: es mou enganxat a la part de dalt del full (mateix translateY) */}
       <Animated.View
         pointerEvents="box-none"
@@ -835,6 +863,20 @@ export function MapScreen({
         </Animated.View>
       </Animated.View>
       )}
+      {needNow && location && (
+        <NeedNowSheet
+          theme={theme}
+          stations={pricedAll}
+          fallbackLoc={location}
+          litres={settings.fillLitres}
+          consumption={settings.consumptionL100}
+          onClose={() => setNeedNow(false)}
+          onOpen={(st) => {
+            setNeedNow(false);
+            openStation(st);
+          }}
+        />
+      )}
       {/* Franja opaca darrere la barra inferior: el contingut del full mai es veu pels costats de la barra */}
       {!trip && <View pointerEvents="none" style={[styles.navMask, { backgroundColor: theme.sheet }]} />}
     </View>
@@ -849,6 +891,9 @@ const styles = StyleSheet.create({
   },
   tripBtn: { borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 },
   locateErr: { position: 'absolute', right: 0, bottom: 54, borderWidth: 1, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6 },
+  needWrap: { position: 'absolute', left: 14, zIndex: 30 },
+  needBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 46, borderRadius: 23, borderWidth: 1, paddingLeft: 6, paddingRight: 15 },
+  needDot: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   recenterWrap: { position: 'absolute', right: 14, zIndex: 30, alignItems: 'flex-end' },
   recenterBtn: { width: 46, height: 46, borderRadius: 23, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   sheetHead: { paddingTop: 2, paddingBottom: 2, alignSelf: 'stretch' },

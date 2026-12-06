@@ -301,6 +301,16 @@ export function SettingsScreen({ theme }: { theme: Theme }) {
       </View>
       <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 2 }}>Litres cada 100 km. Per defecte 7; és una estimació fins que registris ompliments reals.</Text>
 
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 18, gap: 12 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: theme.text, fontSize: 13.5, fontWeight: '700' }}>Benzineres de venda restringida</Text>
+          <Text style={{ color: theme.textSoft, fontSize: 11.5, marginTop: 2, lineHeight: 16 }}>
+            Cooperatives i estacions només per a socis o professionals. Per defecte s'amaguen perquè no hi pot posar qualsevol.
+          </Text>
+        </View>
+        <Toggle theme={theme} value={!!settings.showRestricted} onChange={(v) => useStore.getState().setShowRestricted(v)} label="Mostra les de venda restringida" />
+      </View>
+
       <Text style={[styles.h2, { color: theme.text }]}>Alertes de baixada de preu</Text>
       <Text style={{ color: theme.textSoft, fontSize: 11, marginTop: 2 }}>
         T'avisem quan una benzinera favorita (★) baixa el preu 1 c/l o més. Android les comprova en segon pla cada hora aproximadament, no és instantani, i l'estalvi de bateria pot endarrerir-les. Només funciona amb favorites del combustible triat.

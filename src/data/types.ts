@@ -16,6 +16,7 @@ export interface Station {
   lon: number;
   horario: string;
   price: number; // preu del combustible seleccionat, €/l
+  restricted?: boolean; // «Tipo Venta» R: venda restringida (cooperatives, socis, professionals)
 }
 
 export interface LatLon {
