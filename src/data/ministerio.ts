@@ -51,6 +51,7 @@ export function parseStations(raw: unknown, fuel: FuelProduct): StationDataset {
       lat, lon,
       horario: String(s['Horario'] ?? '').trim(),
       price,
+      ...(String(s['Tipo Venta'] ?? '').trim().toUpperCase() === 'R' ? { restricted: true } : {}),
     });
   }
   return { stations, datasetTime: String(obj?.Fecha ?? ''), fetchedAt: Date.now() };

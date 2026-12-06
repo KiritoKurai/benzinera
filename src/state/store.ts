@@ -28,6 +28,7 @@ interface Settings {
   accentId?: string; // accent personalitzat (ACCENTS de theme.ts)
   livingBg?: boolean; // fons viu amb llums càlides en moviment
   alertsOn?: boolean; // alertes locals de baixada de preu de les favorites
+  showRestricted?: boolean; // mostrar estacions de venda restringida (per defecte, amagades)
 }
 
 interface AppState {
@@ -58,6 +59,7 @@ interface AppState {
   setTrip: (t: AppState['trip']) => void;
   setFill: (litres: number) => void;
   setConsumption: (l100: number) => void;
+  setShowRestricted: (v: boolean) => void;
   dismissPrivacyNote: () => void;
   setLocation: (loc: LatLon, label?: string, approximate?: boolean) => void;
   addRoute: (r: SavedRoute) => void;
@@ -174,6 +176,10 @@ export const useStore = create<AppState>((set, get) => ({
     set({ settings: { ...get().settings, consumptionL100 } });
     persist(get);
   },
+  setShowRestricted: (showRestricted) => {
+    set({ settings: { ...get().settings, showRestricted } });
+    persist(get);
+  },
   dismissPrivacyNote: () => {
     set({ settings: { ...get().settings, seenPrivacyNote: true } });
     persist(get);
@@ -280,10 +286,24 @@ async function doRefresh(force: boolean): Promise<void> {
 }
 
 /** Totes les estacions carregades per a un combustible (funció pura, usar amb useMemo). */
-export function stationsFor(datasets: Record<string, StationDataset>, fuelId: string): Station[] {
-  return Object.entries(datasets)
+/**
+ * Estacions del combustible. Per defecte s'amaguen les de venda restringida (cooperatives, socis…):
+ * no hi pot posar benzina qualsevol i sovint són les «més barates», cosa que enganyava el rànquing.
+ */
+export function stationsFor(datasets: Record<string, StationDataset>, fuelId: string, showRestricted = false): Station[] {
+  const all = Object.entries(datasets)
     .filter(([k]) => k.endsWith(`:${fuelId}`))
     .flatMap(([, d]) => d.stations);
+  return showRestricted ? all : all.filter((s) => !s.restricted);
+}
+
+/**
+ * Cost real d'omplir: litres × preu efectiu + anada i tornada fins a l'estació amb el consum del cotxe.
+ * (Aproximació en línia recta ×1,3 per carretera.)
+ */
+export function realFillCost(effectivePrice: number, distKm: number, litres: number, consumptionL100: number): { total: number; trip: number } {
+  const trip = 2 * distKm * 1.3 * (consumptionL100 / 100) * effectivePrice;
+  return { total: litres * effectivePrice + trip, trip };
 }
 
 export function datasetTimeFor(datasets: Record<string, StationDataset>, fuelId: string): string | null {

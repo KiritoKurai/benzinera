@@ -3,7 +3,7 @@ import { View, Text, Pressable, StyleSheet, Linking, Platform, ScrollView, Anima
 import type { Theme } from './theme';
 import { Icon } from './icons';
 import type { PricedStation } from '../data/discounts';
-import { useStore } from '../state/store';
+import { useStore, realFillCost } from '../state/store';
 import { routeTrip } from '../data/routing';
 import { getDevicePosition } from './useLocation';
 import { statsFor, type StationStats } from '../data/history';
@@ -176,6 +176,16 @@ export function StationDetail({ theme, s, distKm, onClose, onShowMap, scrollEnab
       </View>
       </FadeInView>
       {tripErr && <Text style={{ color: theme.warn, fontSize: 12, marginTop: 6 }}>{tripErr}</Text>}
+      {distKm !== null && (
+        <FadeInView delay={120}>
+          <Text style={{ color: theme.textSoft, fontSize: 12.5, marginTop: 10, lineHeight: 18 }}>
+            {(() => {
+              const c = realFillCost(s.effectivePrice, distKm, fillLitres, settings.consumptionL100);
+              return `Omplir ${fillLitres} L aquí: ${c.total.toFixed(2).replace('.', ',')} € (inclou ~${c.trip.toFixed(2).replace('.', ',')} € d'anada i tornada)`;
+            })()}
+          </Text>
+        </FadeInView>
+      )}
       {fillSaving !== null && fillSaving > 0.05 && (
         <FadeInView delay={140}>
           <View style={{ marginTop: 8, borderRadius: 12, paddingHorizontal: 11, paddingVertical: 8, backgroundColor: theme.goldSoft, borderWidth: 0 }}>

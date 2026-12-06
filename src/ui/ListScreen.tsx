@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, TextInput, FlatList, RefreshControl, ScrollView, Animated, Easing, PanResponder } from 'react-native';
-import { useStore, stationsFor, currentFuel, activeDiscounts, datasetTimeFor, fetchedAtFor } from '../state/store';
+import { useStore, stationsFor, currentFuel, activeDiscounts, datasetTimeFor, fetchedAtFor, realFillCost } from '../state/store';
 import { withDistance } from '../data/analysis';
 import { applyDiscounts, applyDiscountsAll, type PricedStation } from '../data/discounts';
 import { haversineKm } from '../data/geo';
@@ -14,7 +14,7 @@ import { useBackLayer } from './useBackLayer';
 import type { Theme } from './theme';
 import { Icon } from './icons';
 
-type Sort = 'efectiu' | 'preu' | 'dist';
+type Sort = 'cost' | 'efectiu' | 'preu' | 'dist';
 type Row = PricedStation & { distKm: number };
 
 const LIMIT = 300;
@@ -40,12 +40,14 @@ const StationRow = React.memo(function StationRow({
   index,
   fav,
   onPress,
+  cost,
 }: {
   theme: Theme;
   s: Row;
   index: number;
   fav: boolean;
   onPress: (s: Row) => void;
+  cost?: number | null; // cost real d'omplir (ordre «Cost real»)
 }) {
   const first = index === 0;
   const open = openLabel(s.horario);
@@ -84,7 +86,11 @@ const StationRow = React.memo(function StationRow({
         </View>
         <View style={{ alignItems: 'flex-end' }}>
           <Text style={{ color: theme.accent, fontWeight: '800', fontSize: 16 }}>{fmt(s.effectivePrice)} €</Text>
-          {s.instantCts > 0 && <Text style={{ color: theme.textSoft, fontSize: 10.5, textDecorationLine: 'line-through' }}>{fmt(s.basePrice)}</Text>}
+          {cost != null ? (
+            <Text style={{ color: theme.textSoft, fontSize: 11, fontWeight: '700' }}>≈{fmt(cost, 2)} € ple</Text>
+          ) : s.instantCts > 0 ? (
+            <Text style={{ color: theme.textSoft, fontSize: 10.5, textDecorationLine: 'line-through' }}>{fmt(s.basePrice)}</Text>
+          ) : null}
         </View>
       </Pressable>
     </FadeInView>
@@ -110,18 +116,25 @@ export function ListScreen({ theme, onShowMap }: { theme: Theme; onShowMap?: () 
 
   const { list, total } = useMemo(() => {
     if (!location) return { list: [] as Row[], total: 0 };
-    let all = applyDiscountsAll(withDistance(stationsFor(datasets, fuel.id), location), active) as Row[];
+    let all = applyDiscountsAll(withDistance(stationsFor(datasets, fuel.id, !!settings.showRestricted), location), active) as Row[];
     all = all.filter((s) => s.distKm <= settings.radiusKm);
     if (only24h) all = all.filter((s) => openState(s.horario).is24h || /24\s*h/i.test(s.horario));
     if (onlyOpen) all = all.filter((s) => openState(s.horario).state !== 'closed');
     if (onlyFav) all = all.filter((s) => favSet.has(s.id));
     const q = norm(query.trim());
     if (q) all = all.filter((s) => norm(`${s.rotulo} ${s.municipio} ${s.address}`).includes(q));
-    const key = (s: Row) => (sort === 'efectiu' ? s.effectivePrice : sort === 'preu' ? s.price : s.distKm);
+    const key = (s: Row) =>
+      sort === 'cost'
+        ? realFillCost(s.effectivePrice, s.distKm, settings.fillLitres, settings.consumptionL100).total
+        : sort === 'efectiu'
+          ? s.effectivePrice
+          : sort === 'preu'
+            ? s.price
+            : s.distKm;
     const sorted = all.sort((a, b) => key(a) - key(b) || a.distKm - b.distKm);
     // amb cerca es mostra tot; sense cerca, les 300 primeres (la resta, filtrant)
     return { list: q ? sorted : sorted.slice(0, LIMIT), total: sorted.length };
-  }, [location, datasets, fuel.id, settings.radiusKm, active, sort, only24h, onlyOpen, onlyFav, query, favSet]);
+  }, [location, datasets, fuel.id, settings.radiusKm, settings.showRestricted, settings.fillLitres, settings.consumptionL100, active, sort, only24h, onlyOpen, onlyFav, query, favSet]);
 
   // En canviar l'ordre o els filtres, torna a dalt (si no, quedes a mitja llista d'un altre ordre).
   useEffect(() => {
@@ -168,6 +181,7 @@ export function ListScreen({ theme, onShowMap }: { theme: Theme; onShowMap?: () 
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 12 }} keyboardShouldPersistTaps="handled">
         <Chip theme={theme} label="Preu efectiu" on={sort === 'efectiu'} onPress={() => setSort('efectiu')} />
+        <Chip theme={theme} label="Cost real" on={sort === 'cost'} onPress={() => setSort('cost')} />
         <Chip theme={theme} label="Preu oficial" on={sort === 'preu'} onPress={() => setSort('preu')} />
         <Chip theme={theme} label="Distància" on={sort === 'dist'} onPress={() => setSort('dist')} />
         <Chip theme={theme} label="Oberta ara" on={onlyOpen} onPress={() => setOnlyOpen(!onlyOpen)} />
@@ -233,7 +247,16 @@ export function ListScreen({ theme, onShowMap }: { theme: Theme; onShowMap?: () 
         ref={listRef}
         data={list}
         keyExtractor={(s) => s.id}
-        renderItem={({ item, index }) => <StationRow theme={theme} s={item} index={index} fav={favSet.has(item.id)} onPress={onPress} />}
+        renderItem={({ item, index }) => (
+          <StationRow
+            theme={theme}
+            s={item}
+            index={index}
+            fav={favSet.has(item.id)}
+            onPress={onPress}
+            cost={sort === 'cost' ? realFillCost(item.effectivePrice, item.distKm, settings.fillLitres, settings.consumptionL100).total : null}
+          />
+        )}
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
         contentContainerStyle={{ padding: 16, paddingTop: 30, paddingBottom: NAV_CLEARANCE + 40 }}
