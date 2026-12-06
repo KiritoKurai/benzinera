@@ -1,0 +1,34 @@
+name: eas-update
+# Publica una actualització OTA (EAS Update) al canal «preview» a cada push a developer.
+# L'APK instal·lat la baixa sol en obrir l'app: no cal reinstal·lar per a canvis de JavaScript.
+# IMPORTANT: si un canvi afegeix codi natiu (mòduls nous, config plugins), cal pujar "version"
+# a app.json i fer un APK nou; runtimeVersion = appVersion evita que l'APK vell rebi codi que no pot executar.
+on:
+  push:
+    branches: [developer]
+    paths-ignore:
+      - '.github/**'
+      - '**.md'
+      - 'tests/**'
+  workflow_dispatch:
+concurrency:
+  group: eas-update
+  cancel-in-progress: true
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Publish update
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          MSG: ${{ github.event.head_commit.message || 'Actualització manual' }}
+        run: |
+          FIRST_LINE=$(printf '%s' "$MSG" | head -n1 | cut -c1-120)
+          npx eas-cli update --channel preview --environment preview --platform android --message "$FIRST_LINE" --non-interactive

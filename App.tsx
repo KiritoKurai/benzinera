@@ -13,7 +13,8 @@ import { RoutesScreen } from './src/ui/RoutesScreen';
 import { SettingsScreen } from './src/ui/SettingsScreen';
 import { useDeviceLocation } from './src/ui/useLocation';
 import { LivingBg } from './src/ui/LivingBg';
-import { BottomNav, type NavTab } from './src/ui/BottomNav';
+import { BottomNav, NAV_CLEARANCE, type NavTab } from './src/ui/BottomNav';
+import { UpdateToast } from './src/ui/UpdateToast';
 import { useBackLayer } from './src/ui/useBackLayer';
 
 type Tab = NavTab;
@@ -157,6 +158,7 @@ export default function App() {
         )}
       </View>
       <BottomNav tab={tab} onChange={setTab} theme={theme} />
+      <UpdateToast theme={theme} bottom={NAV_CLEARANCE + 8} />
     </View>
   );
 }
